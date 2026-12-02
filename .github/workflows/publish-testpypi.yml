@@ -9,6 +9,8 @@ permissions:
 # gnome-night-shift is published from its own repo:
 # https://github.com/christophermca/gnome-night-shift
 on:
+  release:
+    types: [prereleased]
   workflow_dispatch:
 
 jobs:
