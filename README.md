@@ -66,8 +66,8 @@ options:
   -g, --geoclue         use geoclue to determine location
   -w [SCHEMA_PATH], --watch [SCHEMA_PATH]
                         watch for changes in data_store
-  -v, --verbose         prints more information
-  --version             prints more information
+  -v, --verbose         prints additional information
+  --version             prints the version and exit
 ```
 
 [![Publish to PyPI](https://github.com/christophermca/nocturne-shift/actions/workflows/publish-pypi.yml/badge.svg?branch=dev)](https://github.com/christophermca/nocturne-shift/actions/workflows/publish-pypi.yml)

@@ -159,7 +159,7 @@ def main():
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
-        help="prints more information",
+        help="prints the version and exits",
     )
 
     argcomplete.autocomplete(parser)
