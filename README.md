@@ -3,14 +3,12 @@
 Nocturne Shift will lookup the time of the sunrise and sunset for the provided location.
 
 - `nocturne-shift` can also check if the current state of the 24hr period is day or night
-- `nocturne-shift services`: systemd timers (with `gnome-night-shift`)
 
 ## Features
 
-* Lookup sunrise/sunset times for the specified location.
-    * Supports `geoclue` and `static coordinates` to determine location.
-* Compares current time with sunrise/sunset times
-    * Tracks if time of day is "Day" or "Night"
+* Looks up today's sunrise and sunset times for a location (`-w`)
+    * from GeoClue (`-g`) or fixed coordinates (`--lat` / `--lng`)
+* Checks whether it's currently day or night (`-c`)
 
 ## How It Works
 
@@ -35,18 +33,15 @@ pipx install --system-site-packages nocturne-shift
 
 `--system-site-packages` uses your distro's PyGObject instead of building it.
 
-### Additional Features
+### With GNOME
 
-| Package | What it is |
-|---|---|
-| [`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift) | `nocturne-shift` plus the systemd timers (`nocturne-shift services ...`, Linux); what the GNOME extension uses. Lives in its own repo |
+For the systemd timers and the Night Shift GNOME extension, install
+[`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift)
+instead; it includes `nocturne-shift`:
 
 ```bash
 pipx install --system-site-packages gnome-night-shift
 ```
-
-
-
 ## Usage
 
 ```sh
@@ -62,11 +57,11 @@ positional arguments:
     services            Handle Night-Shift Service
 
 options:
-  -h, --help            show this help message and exit
-  --lat [LATITUDE]      compares current time with sunrise/sunset time
-  --lng [LONGITUDE]     compares current time with sunrise/sunset time
+  -h, --help            Show this help message and exit
+  --lat [LATITUDE]      Sets the latitude coordinate
+  --lng [LONGITUDE]     Sets the longitude coordinate
   -c [SCHEMA_PATH], --check-now [SCHEMA_PATH]
-                        compares current time with sunrise/sunset time
+                        Compares current time with sunrise/sunset time
   -f, --force           ignores cached data
   -g, --geoclue         use geoclue to determine location
   -w [SCHEMA_PATH], --watch [SCHEMA_PATH]
@@ -74,7 +69,6 @@ options:
   -v, --verbose         Prints more information
   --version             Prints more information
 ```
-
 
 [![Publish to PyPI](https://github.com/christophermca/nocturne-shift/actions/workflows/publish-pypi.yml/badge.svg?branch=dev)](https://github.com/christophermca/nocturne-shift/actions/workflows/publish-pypi.yml)
 
