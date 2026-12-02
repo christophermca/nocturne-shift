@@ -7,8 +7,10 @@ Nocturne Shift will lookup the time of the sunrise and sunset for the provided l
 
 ## Features
 
-* Use geoclue to determine location. Requires Location services to be enabled. **(Settings > Privacy & Security > Location > Enable "Automatic Device Location"**
-* Run `nocturne-shift` as a systemd service.
+* Lookup sunrise/sunset times for the specified location.
+    * Supports `geoclue` and `static coordinates` to determine location.
+* Compares current time with sunrise/sunset times
+    * Tracks if time of day is "Day" or "Night"
 
 ## How It Works
 
@@ -21,32 +23,29 @@ Then **Night Shift** will attempt to create a Gsettings Object to store the data
 - Python 3.10+
 - GLib / GSettings and PyGObject (usually installed with your desktop; on Debian/Ubuntu: `python3-gi`)
 - `glib-compile-schemas` to compile the schema (Debian/Ubuntu: `libglib2.0-bin`)
-- Optional: systemd (Linux) for `nocturne-shift services`
-- Optional: GeoClue for `-g`
-
+- Optional, for `-g` / `--geoclue`: GeoClue 2 and its demo programs
+  (`/usr/lib/geoclue-2.0/demos/where-am-i`; Debian/Ubuntu: `geoclue-2-demo`),
+  with Location Services on (Settings > Privacy & Security > Location)
 
 ## Installation
-
-Two packages; this repo is the core:
-
-| Package | What it is |
-|---|---|
-| `nocturne-shift` | The core and the `nocturne-shift` command |
-| [`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift) | `nocturne-shift` plus the systemd timers (`nocturne-shift services ...`, Linux); what the GNOME extension uses. Lives in its own repo |
-
-### GNOME
-
-```bash
-pipx install --system-site-packages gnome-night-shift
-```
-
-### Just the command
 
 ```bash
 pipx install --system-site-packages nocturne-shift
 ```
 
 `--system-site-packages` uses your distro's PyGObject instead of building it.
+
+### Additional Features
+
+| Package | What it is |
+|---|---|
+| [`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift) | `nocturne-shift` plus the systemd timers (`nocturne-shift services ...`, Linux); what the GNOME extension uses. Lives in its own repo |
+
+```bash
+pipx install --system-site-packages gnome-night-shift
+```
+
+
 
 ## Usage
 
