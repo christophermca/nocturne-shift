@@ -103,7 +103,7 @@ def main():
         dest="latitude",
         type=float,
         nargs="?",
-        help="compares current time with sunrise/sunset time",
+        help="sets the latitude coordinate",
     )
 
     parser.add_argument(
@@ -111,7 +111,7 @@ def main():
         dest="longitude",
         type=float,
         nargs="?",
-        help="compares current time with sunrise/sunset time",
+        help="sets the longitude coordinate",
     )
 
     parser.add_argument(
@@ -152,14 +152,14 @@ def main():
         "--verbose",
         action="count",
         default=0,
-        help="Prints more information",
+        help="prints more information",
     )
 
     parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
-        help="Prints more information",
+        help="prints the version and exits",
     )
 
     argcomplete.autocomplete(parser)
