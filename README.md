@@ -54,20 +54,20 @@ Get the times for the sunrise/sunset
 
 positional arguments:
   {services}
-    services            Handle Night-Shift Service
+    services            handle Night-Shift Service
 
 options:
-  -h, --help            Show this help message and exit
-  --lat [LATITUDE]      Sets the latitude coordinate
-  --lng [LONGITUDE]     Sets the longitude coordinate
+  -h, --help            show this help message and exit
+  --lat [LATITUDE]      sets the latitude coordinate
+  --lng [LONGITUDE]     sets the longitude coordinate
   -c [SCHEMA_PATH], --check-now [SCHEMA_PATH]
-                        Compares current time with sunrise/sunset time
+                        compares current time with sunrise/sunset time
   -f, --force           ignores cached data
   -g, --geoclue         use geoclue to determine location
   -w [SCHEMA_PATH], --watch [SCHEMA_PATH]
                         watch for changes in data_store
-  -v, --verbose         Prints more information
-  --version             Prints more information
+  -v, --verbose         prints more information
+  --version             prints more information
 ```
 
 [![Publish to PyPI](https://github.com/christophermca/nocturne-shift/actions/workflows/publish-pypi.yml/badge.svg?branch=dev)](https://github.com/christophermca/nocturne-shift/actions/workflows/publish-pypi.yml)

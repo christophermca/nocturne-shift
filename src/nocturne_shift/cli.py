@@ -103,7 +103,7 @@ def main():
         dest="latitude",
         type=float,
         nargs="?",
-        help="Sets the latitude coordinate",
+        help="sets the latitude coordinate",
     )
 
     parser.add_argument(
@@ -111,7 +111,7 @@ def main():
         dest="longitude",
         type=float,
         nargs="?",
-        help="Sets the longitude coordinate",
+        help="sets the longitude coordinate",
     )
 
     parser.add_argument(
@@ -120,14 +120,14 @@ def main():
         metavar="SCHEMA_PATH",
         nargs="?",
         default=False,
-        help="Compares current time with sunrise/sunset time",
+        help="compares current time with sunrise/sunset time",
     )
     parser.add_argument(
         "-f",
         "--force",
         dest="override",
         action="store_true",
-        help="Ignores cached data",
+        help="ignores cached data",
     )
 
     parser.add_argument(
@@ -152,14 +152,14 @@ def main():
         "--verbose",
         action="count",
         default=0,
-        help="Prints more information",
+        help="prints more information",
     )
 
     parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
-        help="Prints more information",
+        help="prints more information",
     )
 
     argcomplete.autocomplete(parser)
