@@ -54,7 +54,7 @@ Get the times for the sunrise/sunset
 
 positional arguments:
   {services}
-    services            handle Night-Shift Service
+    services            handle Night-Shift services
 
 options:
   -h, --help            show this help message and exit
