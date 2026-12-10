@@ -51,6 +51,7 @@ class GetTimeOfSunriseSunset:
         override: bool = False,
         use_geoclue: bool | None = False,
         settings: Settings | None = None,
+        coords: tuple[float, float] | None = None,
     ):
         self.override = override
         self.verbose = verbose
@@ -58,9 +59,9 @@ class GetTimeOfSunriseSunset:
         self.settings = settings
         self.agent = None
         self.times: tuple[str, str] | None = None
-
-        # Determine Time of sunrise/sunset
-        coords: tuple[float, float] | None = self.determine_location()
+        if coords is None:
+            # Determine Time of sunrise/sunset
+            coords = self.determine_location()
 
         if coords:
             self.times = self._get_sunrise_sunset(*coords, self.verbose)

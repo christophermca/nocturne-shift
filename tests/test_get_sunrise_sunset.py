@@ -400,3 +400,21 @@ def test_accuracy_levels_match_geoclue_and_cannot_change():
     ]
     with pytest.raises(AttributeError):
         AccuracyLevel.CITY = 5
+
+
+@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
+def test_given_coordinates_are_fetched_once_without_the_saved_location(
+    mock_get, fake_settings
+):
+    # nocturne-shift --lat --lng: the saved static location (40.7128,
+    # -74.0060 in fake_settings) must not be looked up or fetched first
+    mock_get.return_value = _mock_response(API_PAYLOAD)
+
+    fetcher = GetTimeOfSunriseSunset(
+        settings=fake_settings, coords=(51.5, -0.12)
+    )
+
+    mock_get.assert_called_once()
+    assert mock_get.call_args.args[1] == {"lat": 51.5, "lng": -0.12}
+    assert fetcher.times == (SUNRISE_TIME, SUNSET_TIME)
+    fake_settings.get.assert_not_called()  # static-latitude/-longitude unread

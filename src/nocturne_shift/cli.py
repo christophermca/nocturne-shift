@@ -188,11 +188,12 @@ def main():
     elif args.latitude != None and args.longitude != None:
         # One Settings per run, shared by everything below, so a missing schema is reported once. Only created on paths that need it.
         settings = Settings()
-        coords = tuple([args.latitude, args.longitude])
+        coords = (args.latitude, args.longitude)
         sunrise_sunset = GetTimeOfSunriseSunset(
-            args.verbose, args.override, settings=settings
+            args.verbose, args.override, settings=settings, coords=coords
         )
-        times = sunrise_sunset(coords, args.verbose)
+        times = sunrise_sunset.times
+
         if args.check_now != False:
             return check(times, settings, args.verbose)
 
