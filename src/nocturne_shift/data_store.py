@@ -1,6 +1,5 @@
 import logging
-from gi.repository import Gio, GLib, GObject
-from typing import TypedDict, get_type_hints
+from gi.repository import Gio, GLib
 
 log = logging.getLogger(__name__)
 default_config_file = ".var/night-shift/data.json"
@@ -37,21 +36,10 @@ def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> Gio.SettingsSchema:
     raise LookupError(f"no Night Shift schema in {schema_path}")
 
 
-class TypedStore(TypedDict):
-    day_or_night: str
-    last_known_coordinates: tuple[float, float]
-    static_latitude: str
-    static_longitude: str
-    timestamp: str
-    times: tuple[str, str]
-    tzid: str
-    use_geoclue: bool
-
-
 class DataStore:
 
     def __init__(self, schema_path: str):
-        self.data: GObject | TypedStore | None = None
+        self.data: Gio.Settings | None = None
         self.schema_path = schema_path
 
         self.schema: Gio.SettingsSchema | None = None
@@ -107,7 +95,7 @@ class DataStore:
                 self.data.set_value(
                     key, GLib.Variant(value_type.dup_string(), value)
                 )
-            case GLib.Variant():  # tuples like "times" (ss) and coords (dd)
+            case GLib.Variant():  # Ready-made variants
                 self.data.set_value(key, value)
             case _:
                 raise TypeError(

@@ -77,7 +77,7 @@ def _mock_response(payload):
 def test_set_saves_each_type(store, key, value, expected):
     store.set(key, value)
 
-    assert store.data[key] == expected
+    assert store.get(key) == expected
 
 
 def test_get_keys_lists_every_key_in_the_schema(store):
@@ -101,8 +101,8 @@ def test_fetched_times_are_saved_through_settings(request, store, capsys):
     fetcher(40.7, -74.0)
 
     assert "ERROR SAVING" not in capsys.readouterr().err
-    assert store.data["times"] == (SUNRISE_TIME, SUNSET_TIME)
-    assert store.data["tzid"] == "America/New_York"
+    assert store.get("times") == (SUNRISE_TIME, SUNSET_TIME)
+    assert store.get("tzid") == "America/New_York"
 
 
 def test_schema_id_picks_which_schema_to_load(tmp_path):
@@ -208,7 +208,7 @@ def test_a_key_missing_from_the_schema_is_skipped(tmp_path, caplog):
     store.set("tzid", "America/New_York")  # other keys still save
 
     assert "not saving backend-version" in caplog.text
-    assert store.data["tzid"] == "America/New_York"
+    assert store.get("tzid") == "America/New_York"
 
 
 @patch("urllib.request.urlopen")
@@ -221,4 +221,4 @@ def test_a_fetch_saves_the_installed_version(request, store):
     ):
         fetcher(40.7, -74.0)
 
-    assert store.data["backend-version"] == "0.7.6"
+    assert store.get("backend-version") == "0.7.6"

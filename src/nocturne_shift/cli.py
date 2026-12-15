@@ -87,7 +87,7 @@ def run_once(
 
 def main():
     logging.basicConfig(
-        level=logging.INFO,
+        level=logging.DEBUG,
         format="nocturne-shift: %(levelname)s: %(message)s",
     )
     parser = argparse.ArgumentParser(
