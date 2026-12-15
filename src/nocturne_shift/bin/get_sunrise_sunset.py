@@ -1,11 +1,13 @@
 #!/usr/bin/python
 
 import re
-import gi
 import pprint
 import json
+import urllib.error
+import urllib.parse
+import urllib.request
 import subprocess
-import requests
+
 import threading
 import logging
 
@@ -17,12 +19,12 @@ from datetime import datetime
 from enum import IntEnum
 from importlib.metadata import PackageNotFoundError, version
 
-gi.require_version("Gio", "2.0")
-from gi.repository import GLib
-
 NOAA = "https://api.sunrise-sunset.org/v2"
 TIME_THRESHOLD = 3
 GEOCLUE_TIMEOUT = 30
+TIMEOUT = 15
+MAX_BYTES = 64 * 1024  # ~1KB
+
 log = logging.getLogger(__name__)
 
 
@@ -42,6 +44,63 @@ def _installed_version() -> str:
         return version("nocturne-shift")
     except PackageNotFoundError:
         return ""
+
+
+def notice_error(data: str):
+    log.error("fetching sunrise/sunset times failed: %s", data)
+
+
+def fetch_times_data(lat: float, lng: float) -> dict:
+    params = {"lat": round(lat, 2), "lng": round(lng, 2)}
+    try:
+        query = urllib.parse.urlencode(params)
+        request = urllib.request.Request(
+            f"{NOAA}?{query}",
+            headers={
+                "User-Agent": "nocturne-shift",
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            print(f"response: {response}")
+            response_data = json.loads(response.read(MAX_BYTES))
+            # # Check what the API sent before saving it: ZoneInfo raises for
+            # # an unknown or malformed zone name, fromisoformat for anything
+            # # that isn't a date-time. isoformat() saves a normalised copy.
+            tzid = response_data["tzid"]
+            ZoneInfo(tzid)
+
+            sunrise = datetime.fromisoformat(
+                response_data["sunrise"]
+            ).isoformat()
+            sunset = datetime.fromisoformat(
+                response_data["sunset"]
+            ).isoformat()
+
+            times = (sunrise, sunset)
+            # # times_tuple = GLib.Variant("(ss)", times)
+            times_tuple = times
+            return {
+                "timestamp": datetime.now()
+                .astimezone()
+                .isoformat(timespec="seconds"),
+                # The extension compares this with the oldest version it
+                # works with, and tells the user to upgrade if it's older.
+                "backend-version": _installed_version(),
+                "tzid": tzid,
+                "times": times_tuple,
+            }
+
+    except (
+        urllib.error.HTTPError
+    ) as e:  # must come before URLError (it's a subclass)
+        notice_error(f"HTTP {e.code}")
+    except urllib.error.URLError as e:  # DNS, refused connection, TLS errors
+        notice_error(type(e.reason).__name__)
+    except TimeoutError:  # a read that timed out
+        notice_error("timeout")
+    except json.JSONDecodeError:
+        notice_error("response not valid JSON")
 
 
 class GetTimeOfSunriseSunset:
@@ -64,11 +123,17 @@ class GetTimeOfSunriseSunset:
             coords = self.determine_location()
 
         if coords:
-            self.times = self._get_sunrise_sunset(*coords, self.verbose)
+            data = fetch_times_data(*coords)
+            self._save(data)
+            print(f"find-me-data: {data}")
+            self.times = data["times"]
 
     # pass coords from cli to module
-    def __call__(self, coords, verbose=0):
-        return self._get_sunrise_sunset(*coords, verbose)
+    def __call__(self, *coords):
+        print(coords)
+        data = fetch_times_data(*coords)
+        self._save(data)
+        self.times = data["times"]
 
     def determine_location(self) -> tuple[float, float] | None:
         if self.use_geoclue is None and self.settings is not None:
@@ -170,7 +235,8 @@ class GetTimeOfSunriseSunset:
 
             # CHECK if should save?
             if self.override or (list(coords) != previous_coordinates):
-                last_known_coordinates = GLib.Variant("(dd)", coords)
+                # last_known_coordinates = GLib.Variant("(dd)", coords)
+                last_known_coordinates = coords
                 data: dict = {
                     "last-known-coordinates": last_known_coordinates,
                 }
@@ -199,68 +265,68 @@ class GetTimeOfSunriseSunset:
             except Exception:
                 log.exception("stopping geoclue agent failed")
 
-    def _get_sunrise_sunset(
-        self, lat: float, lng: float, verbose: int
-    ) -> tuple[float, float]:
-        try:
-            params = {"lat": round(lat, 2), "lng": round(lng, 2)}
+    # def _get_sunrise_sunset(
+    #     self, lat: float, lng: float, verbose: int
+    # ) -> tuple[float, float]:
+    #     try:
+    #         params = {"lat": round(lat, 2), "lng": round(lng, 2)}
 
-            # Handle response
-            response = requests.get(NOAA, params, timeout=(5, 15))
-            response.raise_for_status()
+    #         # Handle response
+    #         response = requests.get(NOAA, params, timeout=(5, 15))
+    #         response.raise_for_status()
 
-            response_data = response.json()
+    #         response_data = response.json()
 
-            if self.verbose > 1:
-                json_string = json.dumps(
-                    response_data, indent=4, sort_keys=True
-                )
-                print(f"[nocturne-shift] {json_string}")
+    #         if self.verbose > 1:
+    #             json_string = json.dumps(
+    #                 response_data, indent=4, sort_keys=True
+    #             )
+    #             print(f"[nocturne-shift] {json_string}")
 
-            # Check what the API sent before saving it: ZoneInfo raises for
-            # an unknown or malformed zone name, fromisoformat for anything
-            # that isn't a date-time. isoformat() saves a normalised copy.
-            tzid = response_data["tzid"]
-            ZoneInfo(tzid)
+    #         # Check what the API sent before saving it: ZoneInfo raises for
+    #         # an unknown or malformed zone name, fromisoformat for anything
+    #         # that isn't a date-time. isoformat() saves a normalised copy.
+    #         tzid = response_data["tzid"]
+    #         ZoneInfo(tzid)
 
-            sunrise = datetime.fromisoformat(
-                response_data["sunrise"]
-            ).isoformat()
-            sunset = datetime.fromisoformat(
-                response_data["sunset"]
-            ).isoformat()
+    #         sunrise = datetime.fromisoformat(
+    #             response_data["sunrise"]
+    #         ).isoformat()
+    #         sunset = datetime.fromisoformat(
+    #             response_data["sunset"]
+    #         ).isoformat()
 
-            times = (sunrise, sunset)
-            times_tuple = GLib.Variant("(ss)", times)
+    #         times = (sunrise, sunset)
+    #         # times_tuple = GLib.Variant("(ss)", times)
+    #         times_tuple = times
+    #         saved: dict[str, Any] = {
+    #             "timestamp": datetime.now()
+    #             .astimezone()
+    #             .isoformat(timespec="seconds"),
+    #             # The extension compares this with the oldest version it
+    #             # works with, and tells the user to upgrade if it's older.
+    #             "backend-version": _installed_version(),
+    #             "tzid": tzid,
+    #             "times": times_tuple,
+    #         }
 
-            saved: dict[str, Any] = {
-                "timestamp": datetime.now()
-                .astimezone()
-                .isoformat(timespec="seconds"),
-                # The extension compares this with the oldest version it
-                # works with, and tells the user to upgrade if it's older.
-                "backend-version": _installed_version(),
-                "tzid": tzid,
-                "times": times_tuple,
-            }
+    #         self._save(saved)
 
-            self._save(saved)
+    #         return times
 
-            return times
-
-        except requests.exceptions.HTTPError as http_err:
-            # Only the status: the exception's text includes the URL, with lat/lng.
-            # getattr: an HTTPError raised without a response has .response None
-            status = getattr(http_err.response, "status_code", "no response")
-            log.error("fetching sunrise/sunset times failed: HTTP %s", status)
-        except requests.exceptions.RequestException as e:
-            # Connection errors, timeouts...: their text includes the URL too
-            log.error(
-                "fetching sunrise/sunset times failed: %s", type(e).__name__
-            )
-        except Exception:
-            # Anything else is a bug here: keep the traceback
-            log.exception("fetching sunrise/sunset times failed")
+    #     except requests.exceptions.HTTPError as http_err:
+    #         # Only the status: the exception's text includes the URL, with lat/lng.
+    #         # getattr: an HTTPError raised without a response has .response None
+    #         status = getattr(http_err.response, "status_code", "no response")
+    #         log.error("fetching sunrise/sunset times failed: HTTP %s", status)
+    #     except requests.exceptions.RequestException as e:
+    #         # Connection errors, timeouts...: their text includes the URL too
+    #         log.error(
+    #             "fetching sunrise/sunset times failed: %s", type(e).__name__
+    #         )
+    #     except Exception:
+    #         # Anything else is a bug here: keep the traceback
+    #         log.exception("fetching sunrise/sunset times failed")
 
     def _save(self, data) -> None:
         if self.settings is None:
@@ -294,7 +360,8 @@ class GetTimeOfSunriseSunset:
         if lat and lng:
             static_location = (float(lat), float(lng))
 
-            last_known_coordinates = GLib.Variant("(dd)", static_location)
+            # last_known_coordinates = GLib.Variant("(dd)", static_location)
+            last_known_coordinates = static_location
             self._save({"last-known-coordinates": last_known_coordinates})
 
             return static_location

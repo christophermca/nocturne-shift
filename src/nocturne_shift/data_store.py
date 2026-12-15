@@ -74,24 +74,10 @@ class DataStore:
         if self.data is None:
             return None
 
-        annotations = get_type_hints(TypedStore)
-
-        norm_key = key.replace("-", "_")
-        value = annotations.get(norm_key)()
-
-        match value:
-            case bool():
-                value = self.data[key]
-                return value
-            case str():
-                value = self.data[key]
-                return value
-            case int():
-                value = self.data[key]
-                return value
-            case _:
-                value = self.data[key]
-                return value
+        if not self.schema.has_key(key):
+            log.warning("no %s in the schema in %s", key, self.schema_path)
+            return None
+        return self.data.get_value(key).unpack()
 
     def set(self, key: str, value):
         if self.data is None:
@@ -116,6 +102,11 @@ class DataStore:
                 self.data.set_string(key, value)
             case int():
                 self.data.set_int(key, value)
+            case tuple():
+                value_type = self.schema.get_key(key).get_value_type()
+                self.data.set_value(
+                    key, GLib.Variant(value_type.dup_string(), value)
+                )
             case GLib.Variant():  # tuples like "times" (ss) and coords (dd)
                 self.data.set_value(key, value)
             case _:
