@@ -22,7 +22,7 @@ NOAA = "https://api.sunrise-sunset.org/v2"
 TIME_THRESHOLD = 3
 GEOCLUE_TIMEOUT = 30
 TIMEOUT = 15
-MAX_BYTES = 64 * 1024  # max size is ~1KB. refuse anything larger
+MAX_BYTES = 64 * 1024  # the response is ~1KB. Refuse anything larger
 
 log = logging.getLogger(__name__)
 
@@ -62,9 +62,9 @@ def fetch_times_data(lat: float, lng: float, verbose: int = 0) -> dict | None:
         )
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             response_data = json.loads(response.read(MAX_BYTES))
-            # # Check what the API sent before saving it: ZoneInfo raises for
-            # # an unknown or malformed zone name, fromisoformat for anything
-            # # that isn't a date-time. isoformat() saves a normalised copy.
+            # Check what the API sent before saving it: ZoneInfo raises for
+            # an unknown or malformed zone name, fromisoformat for anything
+            # that isn't a date-time. isoformat() saves a normalised copy.
             tzid = response_data["tzid"]
             ZoneInfo(tzid)
 
@@ -76,7 +76,6 @@ def fetch_times_data(lat: float, lng: float, verbose: int = 0) -> dict | None:
             ).isoformat()
 
             times = (sunrise, sunset)
-            times_tuple = times
             data = {
                 "timestamp": datetime.now()
                 .astimezone()
@@ -85,7 +84,7 @@ def fetch_times_data(lat: float, lng: float, verbose: int = 0) -> dict | None:
                 # works with, and tells the user to upgrade if it's older.
                 "backend-version": _installed_version(),
                 "tzid": tzid,
-                "times": times_tuple,
+                "times": times,
             }
 
             if verbose > 1:
@@ -93,7 +92,7 @@ def fetch_times_data(lat: float, lng: float, verbose: int = 0) -> dict | None:
                     response_data, indent=4, sort_keys=True
                 )
 
-                log.debug(f"[nocturne-shift] {json_string}")
+                log.debug("API response: %s", json_string)
             return data
 
     except (
@@ -127,21 +126,29 @@ class GetTimeOfSunriseSunset:
         self.agent = None
         self.times: tuple[str, str] | None = None
         if coords is None:
-            # Determine Time of sunrise/sunset
             coords = self.determine_location()
+            # Determine Time of sunrise/sunset
 
         if coords:
             data = fetch_times_data(*coords, self.verbose)
-            if data:
-                self._save(data)
-                self.times = data["times"]
+            if not data:
+                return None
 
-    # pass coords from cli to module
-    def __call__(self, *coords):
-        data = fetch_times_data(*coords, self.verbose)
-        if data:
             self._save(data)
             self.times = data["times"]
+
+    def __call__(
+        self, coords: tuple[float, float], verbose: int | None = None
+    ) -> tuple[str, str] | None:
+        data = fetch_times_data(
+            *coords, self.verbose if verbose is None else verbose
+        )
+        if not data:
+            return None
+
+        self._save(data)
+        self.times = data["times"]
+        return self.times
 
     def determine_location(self) -> tuple[float, float] | None:
         if self.use_geoclue is None and self.settings is not None:
@@ -242,7 +249,7 @@ class GetTimeOfSunriseSunset:
                 )
 
             # CHECK if should save?
-            if self.override or (list(coords) != previous_coordinates):
+            if self.override or (coords != previous_coordinates):
                 last_known_coordinates = coords
                 data: dict = {
                     "last-known-coordinates": last_known_coordinates,
@@ -304,7 +311,6 @@ class GetTimeOfSunriseSunset:
         if lat and lng:
             static_location = (float(lat), float(lng))
 
-            # last_known_coordinates = GLib.Variant("(dd)", static_location)
             last_known_coordinates = static_location
             self._save({"last-known-coordinates": last_known_coordinates})
 

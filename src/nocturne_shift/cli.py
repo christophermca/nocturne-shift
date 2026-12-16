@@ -87,7 +87,7 @@ def run_once(
 
 def main():
     logging.basicConfig(
-        level=logging.DEBUG,
+        level=logging.INFO,
         format="nocturne-shift: %(levelname)s: %(message)s",
     )
     parser = argparse.ArgumentParser(
@@ -164,6 +164,8 @@ def main():
 
     argcomplete.autocomplete(parser)
     args = parser.parse_args()
+    if args.verbose > 1:
+        logging.getLogger("nocturne_shift").setLevel(logging.DEBUG)
 
     # ------------ Plugin Commands
     if args.command in commands:

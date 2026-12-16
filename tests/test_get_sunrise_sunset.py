@@ -8,7 +8,6 @@ from unittest.mock import Mock, patch, MagicMock, create_autospec
 import subprocess
 import urllib.error
 import urllib.parse
-from gi.repository import Gio, GLib
 from nocturne_shift.bin.settings import Settings
 from nocturne_shift.bin.get_sunrise_sunset import (
     GetTimeOfSunriseSunset,
@@ -181,7 +180,7 @@ class TestGetSunriseSunset:
             settings=self.settings,
         )
 
-        sunrise_sunset(lat, lng)
+        sunrise_sunset((lat, lng))
 
         assert sunrise_sunset.times == (SUNRISE_TIME, SUNSET_TIME)
 

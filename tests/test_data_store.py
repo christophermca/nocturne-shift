@@ -98,7 +98,7 @@ def test_fetched_times_are_saved_through_settings(request, store, capsys):
     request.return_value = _mock_response(API_PAYLOAD)
     fetcher = GetTimeOfSunriseSunset(settings=Settings(store))
 
-    fetcher(40.7, -74.0)
+    fetcher((40.7, -74.0))
 
     assert "ERROR SAVING" not in capsys.readouterr().err
     assert store.get("times") == (SUNRISE_TIME, SUNSET_TIME)
@@ -219,6 +219,6 @@ def test_a_fetch_saves_the_installed_version(request, store):
     with patch(
         "nocturne_shift.bin.get_sunrise_sunset.version", return_value="0.7.6"
     ):
-        fetcher(40.7, -74.0)
+        fetcher((40.7, -74.0))
 
     assert store.get("backend-version") == "0.7.6"
