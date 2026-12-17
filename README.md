@@ -35,12 +35,15 @@ pipx install nocturne-shift
 ### With GNOME
 
 Install [`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift)
-it includes `nocturne-shift`:
+instead. It includes `nocturne-shift` and adds systemd timers that update the
+times and switch day/night automatically:
 
 ```bash
 pipx install --system-site-packages gnome-night-shift
 ```
-## Usage
+
+Install the [Night Shift GNOME extension](https://github.com/christophermca/gnome-shell-extension-night-shift)
+separately; nocturne-shift saves its data in the extension's settings.## Usage
 
 ```sh
 usage: nocturne-shift [-h] [--lat [LATITUDE]] [--lng [LONGITUDE]]
