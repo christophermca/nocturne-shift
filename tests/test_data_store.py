@@ -27,13 +27,15 @@ API_PAYLOAD = {
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch):
-    monkeypatch.setitem(
-        data_store.GSETTINGS_ENV, "GSETTINGS_BACKEND", "keyfile"
-    )
-    monkeypatch.setitem(
-        data_store.GSETTINGS_ENV, "XDG_CONFIG_HOME", str(tmp_path / "config")
-    )
+def store(tmp_path):
+    """A DataStore using the package schema, compiled into tmp_path.
+
+    conftest's `_isolated_settings` keeps what it saves in a keyfile in
+    tmp_path, so nothing touches your real (dconf) settings.
+    """
+    if shutil.which("glib-compile-schemas") is None:
+        pytest.skip("glib-compile-schemas is not installed")
+
     shutil.copy(SCHEMA_XML, tmp_path)
     subprocess.run(["glib-compile-schemas", str(tmp_path)], check=True)
     return DataStore(str(tmp_path))
@@ -60,7 +62,7 @@ def _mock_response(payload):
         ("use-geoclue", False, False),  # default is true, so save False
     ],
     # `ids` name the type of each value above
-    ids=["variant-ss", "variant-dd", "string", "bool"],
+    ids=["tuple-ss", "tuple-dd", "string", "bool"],
 )
 def test_set_saves_each_type(store, key, value, expected):
     store.set(key, value)
@@ -175,15 +177,9 @@ def test_the_extension_schema_is_preferred_over_nocturne_shifts_own(tmp_path):
     assert store.schema_id == "org.gnome.shell.extensions.night-shift"
 
 
-def test_a_key_missing_from_the_schema_is_skipped(
-    tmp_path, caplog, monkeypatch
-):
+def test_a_key_missing_from_the_schema_is_skipped(tmp_path, caplog):
     """An older extension's schema lacks keys a newer nocturne-shift saves.
-    Writing one would abort the process (GLib-GIO-ERROR), so it's skipped."""
-    monkeypatch.setitem(
-        data_store.GSETTINGS_ENV, "XDG_CONFIG_HOME", str(tmp_path / "config")
-    )
-    store = DataStore(str(tmp_path))
+    `gsettings set` would fail on one ("No such key"), so it's skipped."""
     if shutil.which("glib-compile-schemas") is None:
         pytest.skip("glib-compile-schemas is not installed")
     xml = SCHEMA_XML.read_text()
@@ -194,7 +190,9 @@ def test_a_key_missing_from_the_schema_is_skipped(
 
     (tmp_path / SCHEMA_XML.name).write_text(old)
     subprocess.run(["glib-compile-schemas", str(tmp_path)], check=True)
+    store = DataStore(str(tmp_path))  # after compiling: it reads the keys
 
+    assert "backend-version" not in store.get_keys()
     store.set("backend-version", "0.7.6")
     store.set("tzid", "America/New_York")  # other keys still save
 
