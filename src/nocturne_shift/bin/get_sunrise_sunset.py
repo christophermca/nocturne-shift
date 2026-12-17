@@ -287,7 +287,6 @@ class GetTimeOfSunriseSunset:
             return
 
         try:
-            # DataStore.set picks the right Gio setter for each type
             for key, value in data.items():
                 self.settings.set(key, value)
 

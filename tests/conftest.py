@@ -44,7 +44,6 @@ def _patch_settings(mock_settings):
 
 @pytest.fixture
 def mock_settings():
-    """Mock Settings object"""
     settings = MagicMock()
     settings.get_string.return_value = ""
     settings.get_boolean.return_value = (
