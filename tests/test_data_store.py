@@ -52,12 +52,10 @@ def _mock_response(payload):
     [
         (
             "times",
-            tuple[str, str](SUNRISE_TIME, SUNSET_TIME),
+            (SUNRISE_TIME, SUNSET_TIME),
+            (SUNRISE_TIME, SUNSET_TIME),
         ),
-        (
-            "last-known-coordinates",
-            tuple[float, float](40.7, -74.0),
-        ),
+        ("last-known-coordinates", (40.7, -74.0), (40.7, -74.0)),
         ("tzid", "America/New_York", "America/New_York"),
         ("use-geoclue", False, False),  # default is true, so save False
     ],
@@ -177,9 +175,15 @@ def test_the_extension_schema_is_preferred_over_nocturne_shifts_own(tmp_path):
     assert store.schema_id == "org.gnome.shell.extensions.night-shift"
 
 
-def test_a_key_missing_from_the_schema_is_skipped(tmp_path, caplog):
+def test_a_key_missing_from_the_schema_is_skipped(
+    tmp_path, caplog, monkeypatch
+):
     """An older extension's schema lacks keys a newer nocturne-shift saves.
     Writing one would abort the process (GLib-GIO-ERROR), so it's skipped."""
+    monkeypatch.setitem(
+        data_store.GSETTINGS_ENV, "XDG_CONFIG_HOME", str(tmp_path / "config")
+    )
+    store = DataStore(str(tmp_path))
     if shutil.which("glib-compile-schemas") is None:
         pytest.skip("glib-compile-schemas is not installed")
     xml = SCHEMA_XML.read_text()
@@ -187,12 +191,9 @@ def test_a_key_missing_from_the_schema_is_skipped(tmp_path, caplog):
         r'\s*<key name="backend-version".*?</key>', "", xml, flags=re.S
     )
     assert old != xml  # the package schema has the key; this copy doesn't
+
     (tmp_path / SCHEMA_XML.name).write_text(old)
     subprocess.run(["glib-compile-schemas", str(tmp_path)], check=True)
-    store = DataStore(str(tmp_path))
-    store.data = Gio.Settings.new_full(
-        store.schema, Gio.memory_settings_backend_new(), None
-    )
 
     store.set("backend-version", "0.7.6")
     store.set("tzid", "America/New_York")  # other keys still save
