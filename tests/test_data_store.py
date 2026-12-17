@@ -211,3 +211,185 @@ def test_a_fetch_saves_the_installed_version(request, store):
         fetcher((40.7, -74.0))
 
     assert store.get("backend-version") == "0.7.6"
+
+
+# --- Key types --------------------------------------------------------------
+
+KEY_KINDS_XML = """<schemalist>
+  <enum id="com.github.christophermca.night-shift.mode">
+    <value nick="auto" value="0"/>
+    <value nick="manual" value="1"/>
+  </enum>
+  <flags id="com.github.christophermca.night-shift.days">
+    <value nick="weekdays" value="1"/>
+  </flags>
+  <schema id="com.github.christophermca.night-shift"
+          path="/com/github/christophermca/night-shift/">
+    <key name="tzid" type="s"><default>""</default></key>
+    <key name="mode" enum="com.github.christophermca.night-shift.mode">
+      <default>'auto'</default>
+    </key>
+    <key name="theme" type="s">
+      <choices><choice value="light"/><choice value="dark"/></choices>
+      <default>'light'</default>
+    </key>
+    <key name="offset" type="i">
+      <range min="0" max="60"/><default>0</default>
+    </key>
+    <key name="days" flags="com.github.christophermca.night-shift.days">
+      <default>[]</default>
+    </key>
+  </schema>
+</schemalist>"""
+
+
+@pytest.fixture
+def kinds_store(tmp_path):
+    """A DataStore whose schema has an enum, choices, a range and flags."""
+    folder = compiled_folder(
+        tmp_path / "kinds",
+        **{"com.github.christophermca.night-shift": KEY_KINDS_XML},
+    )
+    return DataStore(folder)
+
+
+def test_enums_choices_and_ranges_get_their_saved_type(kinds_store):
+    assert kinds_store._types == {
+        "tzid": "s",
+        "mode": "s",  # enums are saved as their nick, a string
+        "theme": "s",  # choices too
+        "offset": "i",  # "range i 0 60" -> i
+    }
+
+    kinds_store.set("mode", "manual")
+    kinds_store.set("offset", 15)
+
+    assert kinds_store.get("mode") == "manual"
+    assert kinds_store.get("offset") == 15
+
+
+def test_an_unsupported_key_is_skipped_not_fatal(kinds_store, caplog):
+    # A flags key can't be read or saved: skip it, keep the other keys
+    assert kinds_store.available
+    assert "days" not in kinds_store.get_keys()
+    # logged while the fixture built the store
+    setup_log = [r.getMessage() for r in caplog.get_records("setup")]
+    assert any(
+        m.startswith("ignoring days: unexpected range") for m in setup_log
+    )
+
+    kinds_store.set("tzid", "America/New_York")
+    assert kinds_store.get("tzid") == "America/New_York"
+
+
+def test_a_key_whose_type_cant_be_read_is_skipped(store, caplog):
+    def range_fails_for_tzid(path, *args, **kwargs):
+        if args[:1] == ("range",) and args[-1] == "tzid":
+            return _completed(returncode=1, stderr="No such key")
+        return real_gsettings(path, *args, **kwargs)
+
+    real_gsettings = data_store._gsettings
+    with patch.object(data_store, "_gsettings", range_fails_for_tzid):
+        types = data_store._key_types(store.schema_path, store.schema_id)
+
+    assert "tzid" not in types
+    assert "times" in types
+    assert "ignoring tzid: no type for tzid" in caplog.text
+
+
+def test_a_schema_whose_keys_cant_be_listed_is_unavailable(tmp_path, caplog):
+    shutil.copy(SCHEMA_XML, tmp_path)
+    subprocess.run(["glib-compile-schemas", str(tmp_path)], check=True)
+    real_gsettings = data_store._gsettings
+
+    def list_keys_fails(path, *args, **kwargs):
+        if args[:1] == ("list-keys",):
+            return _completed(returncode=1, stderr="No such schema")
+        return real_gsettings(path, *args, **kwargs)
+
+    with patch.object(data_store, "_gsettings", list_keys_fails):
+        store = DataStore(str(tmp_path))
+
+    assert store.available is False
+    assert "no keys for com.github.christophermca.night-shift" in caplog.text
+
+
+# --- When gsettings fails ----------------------------------------------------
+
+
+def _completed(stdout="", stderr="", returncode=0):
+    return subprocess.CompletedProcess(
+        ["gsettings"], returncode, stdout=stdout, stderr=stderr
+    )
+
+
+def test_without_gsettings_the_store_is_unavailable(tmp_path, caplog):
+    with patch("subprocess.run", side_effect=FileNotFoundError("gsettings")):
+        store = DataStore(str(tmp_path))
+
+    assert store.available is False
+    assert "gsettings not found" in caplog.text
+    assert "libglib2.0-bin" in caplog.text  # says what to install
+
+
+def test_a_gsettings_call_that_hangs_times_out(store, caplog):
+    timeout = subprocess.TimeoutExpired(["gsettings"], 10)
+    with patch("subprocess.run", side_effect=timeout) as run:
+        assert store.get("tzid") is None
+
+    assert run.call_args.kwargs["timeout"] == 10
+    assert "reading tzid failed: gsettings get timed out" in caplog.text
+
+
+def test_get_returns_none_when_gsettings_get_fails(store, caplog):
+    failed = _completed(returncode=1, stderr="dconf unavailable")
+    with patch("subprocess.run", return_value=failed):
+        assert store.get("tzid") is None
+
+    assert "reading tzid failed: dconf unavailable" in caplog.text
+
+
+@pytest.mark.parametrize("output", ["uint32 5", "@as []", "('a'"])
+def test_get_returns_none_for_output_it_cant_read(store, caplog, output):
+    with patch("subprocess.run", return_value=_completed(stdout=output)):
+        assert store.get("tzid") is None
+
+    assert f"can't read tzid: {output!r}" in caplog.text
+
+
+def test_set_raises_when_gsettings_set_fails(store):
+    failed = _completed(returncode=1, stderr="dconf unavailable")
+    with patch("subprocess.run", return_value=failed):
+        with pytest.raises(
+            ValueError, match="saving tzid failed: dconf unavailable"
+        ):
+            store.set("tzid", "America/New_York")
+
+
+# --- A store without a schema, and keys it doesn't have -----------------------
+
+
+def test_an_unavailable_store_reads_none_and_refuses_to_write(tmp_path):
+    store = DataStore(str(tmp_path))  # no compiled schemas here
+
+    assert store.get("tzid") is None
+    assert store.get_keys() == []
+    with pytest.raises(AttributeError):
+        store.set("tzid", "America/New_York")
+
+
+def test_reading_a_key_missing_from_the_schema_returns_none(store, caplog):
+    with patch("subprocess.run") as run:
+        assert store.get("no-such-key") is None
+
+    run.assert_not_called()  # never asks gsettings for a key it lacks
+    assert "no no-such-key in the schema" in caplog.text
+
+
+def test_strings_survive_a_round_trip_through_gsettings(store):
+    # quotes, a backslash, non-ASCII text and control characters
+    text = 'it\'s "é" ✓ \\ \t\n'
+
+    store.set("tzid", text)
+
+    assert store.get("tzid") == text
