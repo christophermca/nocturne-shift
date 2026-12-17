@@ -1,7 +1,7 @@
+import os
 import logging
 import subprocess
-
-# from gi.repository import Gio, GLib
+from .handle_gvariant import from_gvariant, to_gvariant
 
 log = logging.getLogger(__name__)
 default_config_file = ".var/night-shift/data.json"
@@ -24,15 +24,17 @@ NO_SYSTEM_SCHEMAS = {
 }
 
 
-def _gsettings(*args):
+def _gsettings(path: str, *args, env=GSETTINGS_ENV):
+
     try:
-        subprocess.run(
-            ["gsettings", "--schemadir", path, *args],
-            env=GSETTINGS_ENV,
+        result = subprocess.run(
+            ["gsettings", "--schemadir", str(path), *args],
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",
         )
+        return result
     except FileNotFoundError:
         raise LookupError(
             "gsettings not found (Debian/Ubuntu: install libglib2.0-bin)"
@@ -54,17 +56,17 @@ def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> str:
         for schema_id in schema_ids:
             if schema_id in found:
                 return schema_id
-        raise LookupError(f"No Night Shift schema in {schema_path}")
+
+    raise LookupError(f"no Night Shift schema in {schema_path}")
 
 
 class DataStore:
 
     def __init__(self, schema_path: str):
-        self.data: Gio.Settings | None = None
         self.schema_path = schema_path
 
-        self.schema_id: str | None
-        self._types: dict[str, str]
+        self.schema_id: str | None = None
+        self._types: dict[str, str] = {}
 
         try:
             self.schema_id = _find_schema(self.schema_path)
@@ -84,32 +86,35 @@ class DataStore:
 
         except Exception as e:
             log.error("settings unavailable, nothing will be saved (%s)", e)
-            self.data = None
+            self.schema_id = None
 
     def get_keys(self) -> list[str]:
-        if self.schema is None:
-            return []
-        else:
-            return sorted(self._types)
+        return sorted(self._types)
 
     def get(self, key: str):
-        if self.data is None:
+        if self.schema_id is None:
             return None
 
-        if key not in self.get_keys:
+        if key not in self._types:
             log.warning("no %s in the schema in %s", key, self.schema_path)
             return None
-        return self.data.get_value(key).unpack()
+
+        result = _gsettings(self.schema_path, "get", self.schema_id, key)
+
+        if result.returncode != 0:
+            log.error("reading %s failed %s", key, result.stderr.strip())
+            return None
+
+        return from_gvariant(result.stdout.strip())
 
     def set(self, key: str, value):
-        if self.data is None:
+        if self.schema_id is None:
             raise AttributeError("`data` is None")
-            return None
 
         # Writing a key the schema doesn't have aborts the whole process
         # (GLib-GIO-ERROR), so skip it: an older extension's schema may not
         # have a key a newer nocturne-shift saves, like "backend-version".
-        if self.schema is not None and key not in self.get_keys:
+        if key not in self._types:
             log.warning(
                 "not saving %s: the schema in %s has no such key",
                 key,
@@ -117,25 +122,15 @@ class DataStore:
             )
             return
 
-        match value:
-            case bool():  # bool must go before int: bool is a subclass of int
-                self.data.set_boolean(key, value)
-            case str():
-                self.data.set_string(key, value)
-            case int():
-                self.data.set_int(key, value)
-            case tuple():
-                value_type = self.types[key]
-                self.data.set_value(
-                    key, GLib.Variant(value_type.dup_string(), value)
-                )
-            case GLib.Variant():  # Ready-made variants
-                self.data.set_value(key, value)
-            case _:
-                raise TypeError(
-                    f"can't save {key}: unsupported type {type(value).__name__}"
-                )
+        try:
+            text = to_gvariant(value, self._types[key])
+        except TypeError as e:
+            raise TypeError(f"can't save {key}: {e}") from None
+
+        result = _gsettings(self.schema_path, "set", self.schema_id, key, text)
+        if result.returncode != 0:
+            raise ValueError(f"saving {key}")
 
     @property
     def available(self) -> bool:
-        return self.data is not None
+        return self.schema_id is not None

@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 import json
 
 import pytest
-from gi.repository import Gio, GLib
 
 import nocturne_shift
 from nocturne_shift import data_store
@@ -28,23 +27,16 @@ API_PAYLOAD = {
 
 
 @pytest.fixture
-def store(tmp_path):
-    """A DataStore backed by a real Gio.Settings built from the package schema.
-
-    The schema is compiled into tmp_path as is (DataStore finds its id), and
-    the settings live in GLib's in-memory backend, so nothing touches dconf.
-    """
-    if shutil.which("glib-compile-schemas") is None:
-        pytest.skip("glib-compile-schemas is not installed")
-
+def store(tmp_path, monkeypatch):
+    monkeypatch.setitem(
+        data_store.GSETTINGS_ENV, "GSETTINGS_BACKEND", "keyfile"
+    )
+    monkeypatch.setitem(
+        data_store.GSETTINGS_ENV, "XDG_CONFIG_HOME", str(tmp_path / "config")
+    )
     shutil.copy(SCHEMA_XML, tmp_path)
     subprocess.run(["glib-compile-schemas", str(tmp_path)], check=True)
-
-    store = DataStore(str(tmp_path))
-    store.data = Gio.Settings.new_full(
-        store.schema, Gio.memory_settings_backend_new(), None
-    )
-    return store
+    return DataStore(str(tmp_path))
 
 
 def _mock_response(payload):
@@ -60,13 +52,11 @@ def _mock_response(payload):
     [
         (
             "times",
-            GLib.Variant("(ss)", (SUNRISE_TIME, SUNSET_TIME)),
-            (SUNRISE_TIME, SUNSET_TIME),
+            tuple[str, str](SUNRISE_TIME, SUNSET_TIME),
         ),
         (
             "last-known-coordinates",
-            GLib.Variant("(dd)", (40.7, -74.0)),
-            (40.7, -74.0),
+            tuple[float, float](40.7, -74.0),
         ),
         ("tzid", "America/New_York", "America/New_York"),
         ("use-geoclue", False, False),  # default is true, so save False
@@ -112,7 +102,7 @@ def test_schema_id_picks_which_schema_to_load(tmp_path):
 
     store = DataStore(str(tmp_path))
 
-    assert store.schema.get_id() == package_id
+    assert store.schema_id == package_id
 
 
 def test_folder_without_schemas_says_why(tmp_path, caplog):
@@ -159,7 +149,7 @@ def test_a_shared_folder_uses_the_night_shift_schema(tmp_path):
 
     store = DataStore(folder)
 
-    assert store.schema.get_id() == "org.gnome.shell.extensions.night-shift"
+    assert store.schema_id == "org.gnome.shell.extensions.night-shift"
 
 
 def test_a_folder_with_only_another_apps_schema_is_unavailable(
@@ -184,7 +174,7 @@ def test_the_extension_schema_is_preferred_over_nocturne_shifts_own(tmp_path):
 
     store = DataStore(folder)
 
-    assert store.schema.get_id() == "org.gnome.shell.extensions.night-shift"
+    assert store.schema_id == "org.gnome.shell.extensions.night-shift"
 
 
 def test_a_key_missing_from_the_schema_is_skipped(tmp_path, caplog):
