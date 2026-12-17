@@ -13,7 +13,7 @@ Nocturne Shift will lookup the time of the sunrise and sunset for the provided l
 ## How It Works
 
 **Nocturne Shift** can use the provided `latitude` and `longitude` OR will use `geoclue` to determine your systems geolocation.
-Next **Nocturne shift** will determine the time for sunrise and sunset.
+Next **Nocturne Shift** will determine the time for sunrise and sunset.
 
 Then **Nocturne Shift** will attempt to create a Gsettings Object to store the data.
 
@@ -42,7 +42,9 @@ pipx install --system-site-packages gnome-night-shift
 ```
 
 Install the [Night Shift GNOME extension](https://github.com/christophermca/gnome-shell-extension-night-shift)
-separately; nocturne-shift saves its data in the extension's settings.## Usage
+separately; nocturne-shift saves its data in the extension's settings.
+
+## Usage
 
 ```sh
 usage: nocturne-shift [-h] [--lat [LATITUDE]] [--lng [LONGITUDE]]

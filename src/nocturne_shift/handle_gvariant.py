@@ -28,9 +28,7 @@ def to_gvariant(value, type_str: str) -> str:
             return "true" if value else "false"
         case "s" if isinstance(value, str):
             return _quote(value)
-        case "i" | "u" | "x" | "t" if isinstance(
-            value, int
-        ) and not isinstance(value, bool):
+        case "i" if isinstance(value, int) and not isinstance(value, bool):
             return str(value)
         case "d" if isinstance(value, (int, float)) and not isinstance(
             value, bool
