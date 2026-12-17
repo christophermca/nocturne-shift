@@ -6,7 +6,7 @@ Nocturne Shift will lookup the time of the sunrise and sunset for the provided l
 
 ## Features
 
-* Looks up today's sunrise and sunset times for a location (`-w`)
+* Looks up today's sunrise and sunset times for a location
     * from GeoClue (`-g`) or fixed coordinates (`--lat` / `--lng`)
 * Checks whether it's currently day or night (`-c`)
 
