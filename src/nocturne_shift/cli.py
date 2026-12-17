@@ -164,6 +164,8 @@ def main():
 
     argcomplete.autocomplete(parser)
     args = parser.parse_args()
+    if args.verbose > 1:
+        logging.getLogger("nocturne_shift").setLevel(logging.DEBUG)
 
     # ------------ Plugin Commands
     if args.command in commands:

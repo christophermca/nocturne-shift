@@ -10,15 +10,15 @@ from gi.repository import GLib  # noqa: E402
 def _no_network(monkeypatch):
     """Fail any test that would make a real HTTP request.
 
-    Tests that patch `...get_sunrise_sunset.requests.get` never reach this.
+    Tests that patch `urllib.request.urlopen` never reach this.
     """
 
     def refuse(*args, **kwargs):
         raise RuntimeError(
-            "test tried to reach the network; patch requests.get"
+            "test tried to reach the network; patch urllib.request.urlopen"
         )
 
-    monkeypatch.setattr("requests.sessions.Session.request", refuse)
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
 
 
 @pytest.fixture(autouse=True)

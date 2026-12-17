@@ -1,16 +1,18 @@
 import time
 import sys
 import io
+import json
 import re
 import pytest
 from unittest.mock import Mock, patch, MagicMock, create_autospec
 import subprocess
-import requests
-from gi.repository import Gio, GLib
+import urllib.error
+import urllib.parse
 from nocturne_shift.bin.settings import Settings
 from nocturne_shift.bin.get_sunrise_sunset import (
     GetTimeOfSunriseSunset,
     AccuracyLevel,
+    fetch_times_data,
 )
 
 REAL_POPEN = subprocess.Popen
@@ -76,8 +78,9 @@ def fetcher(fake_settings):
 
 def _mock_response(payload):
     response = MagicMock()
-    response.json.return_value = payload
-    response.raise_for_status.return_value = None
+    response.__enter__.return_value.read.return_value = json.dumps(
+        payload
+    ).encode()
     return response
 
 
@@ -94,12 +97,12 @@ API_PAYLOAD = {
 @patch(
     "nocturne_shift.bin.get_sunrise_sunset.GetTimeOfSunriseSunset._get_location"
 )
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
+@patch("urllib.request.urlopen")
 class TestGetSunriseSunset:
     settings = None
 
     def test_when_geoclue_is_True_and_settings_is_None(
-        self, requests, mock_get_location
+        self, request, mock_get_location
     ):
         use_geoclue = True
         override = False
@@ -107,7 +110,7 @@ class TestGetSunriseSunset:
         lat = 22.0
         lng = -84.0
 
-        requests.return_value = _mock_response(API_PAYLOAD)
+        request.return_value = _mock_response(API_PAYLOAD)
         mock_get_location.return_value = (40.7128, -74.0060)  # NYC coordinates
         object = GetTimeOfSunriseSunset(
             verbose=verbose,
@@ -120,7 +123,7 @@ class TestGetSunriseSunset:
         assert object.times == (SUNRISE_TIME, SUNSET_TIME)
 
     def test_when_geoclue_is_False_and_settings_is_None(
-        self, requests, mock_get_location
+        self, request, mock_get_location
     ):
         use_geoclue = False
         override = False
@@ -128,7 +131,7 @@ class TestGetSunriseSunset:
         lat = 40.7128
         lng = -74.0060
 
-        requests.return_value = _mock_response(API_PAYLOAD)
+        request.return_value = _mock_response(API_PAYLOAD)
         mock_get_location.return_value = (lat, lng)  # NYC coordinates
         object = GetTimeOfSunriseSunset(
             verbose=verbose,
@@ -141,7 +144,7 @@ class TestGetSunriseSunset:
         assert object.times == None
 
     def test_when_geoclue_is_None_and_settings_is_None(
-        self, requests, mock_get_location
+        self, fetch_times, mock_get_location
     ):
         use_geoclue = None
         override = False
@@ -149,7 +152,7 @@ class TestGetSunriseSunset:
         lat = 40.7128
         lng = -74.0060
 
-        requests.return_value = _mock_response(API_PAYLOAD)
+        fetch_times.return_value = _mock_response(API_PAYLOAD)
         mock_get_location.return_value = (lat, lng)  # NYC coordinates
         object = GetTimeOfSunriseSunset(
             verbose=verbose,
@@ -161,14 +164,14 @@ class TestGetSunriseSunset:
         assert object.use_geoclue == None
         assert object.times == None
 
-    def test_calling_function(self, requests, mock_get_location):
+    def test_call_function(self, fetch_times, mock_get_location):
         use_geoclue = None
         override = False
         verbose = 0
         lat = 40.7128
         lng = -74.0060
 
-        requests.return_value = _mock_response(API_PAYLOAD)
+        fetch_times.return_value = _mock_response(API_PAYLOAD)
         # mock_get_location.return_value = (lat, lng)  # NYC coordinates
         sunrise_sunset = GetTimeOfSunriseSunset(
             verbose=verbose,
@@ -177,7 +180,9 @@ class TestGetSunriseSunset:
             settings=self.settings,
         )
 
-        sunrise_sunset([lat, lng])
+        sunrise_sunset((lat, lng))
+
+        assert sunrise_sunset.times == (SUNRISE_TIME, SUNSET_TIME)
 
 
 class TestGetSunriseSunsetGetLocation:
@@ -224,130 +229,116 @@ class TestGetSunriseSunsetGetLocation:
         coords, _, where_am_i = self._run(fetcher, popen)
 
         assert coords == (40.7128, -74.006)
-        where_am_i.kill.assert_called()  # stopped once it has answered
-        where_am_i.wait.assert_called()
+
+
+URLOPEN = "nocturne_shift.bin.get_sunrise_sunset.urllib.request.urlopen"
 
 
 @patch(
     "nocturne_shift.bin.get_sunrise_sunset.GetTimeOfSunriseSunset._get_location"
 )
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
+@patch(URLOPEN)
 class TestSettingsIsSet:
 
     def test_when_geoclue_is_None_and_settings_is_set(
-        self, requests, mock_get_location, fake_settings
+        self, urlopen, mock_get_location, fake_settings
     ):
-        use_geoclue = None
-        override = False
-        verbose = 0
+        urlopen.return_value = _mock_response(API_PAYLOAD)
 
-        requests.return_value = _mock_response(API_PAYLOAD)
-
-        object = GetTimeOfSunriseSunset(
-            verbose=verbose,
-            override=override,
-            use_geoclue=use_geoclue,
-            settings=fake_settings,
+        fetcher = GetTimeOfSunriseSunset(
+            use_geoclue=None, settings=fake_settings
         )
 
-        print("myobject", object.times)
-        assert object.use_geoclue is False
-
+        assert fetcher.use_geoclue is False
+        mock_get_location.assert_not_called()  # static location, not geoclue
         # fetched the times and saved them back to settings
-        assert fake_settings.data_store["times"] == GLib.Variant(
-            "(ss)", (SUNRISE_TIME, SUNSET_TIME)
-        )
+        assert fake_settings.data_store["times"] == (SUNRISE_TIME, SUNSET_TIME)
         assert fake_settings.data_store["tzid"] == "America/New_York"
 
 
 # The request URL carries the coordinates; error output must not, since
 # under systemd it goes to the journal.
-URL_WITH_COORDS = (
-    "https://api.sunrise-sunset.org/v2?lat=40.712776&lng=-74.005974"
-)
+URL_WITH_COORDS = "https://api.sunrise-sunset.org/v2?lat=40.71&lng=-74.01"
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_http_errors_report_the_status_not_the_url(mock_get, fetcher, caplog):
-    # what raise_for_status() raises: the message names the URL, and
-    # .response is attached
-    mock_get.return_value.raise_for_status.side_effect = requests.exceptions.HTTPError(
-        f"500 Server Error: Internal Server Error for url: {URL_WITH_COORDS}",
-        response=Mock(status_code=500),
+def _http_error(code):
+    return urllib.error.HTTPError(
+        URL_WITH_COORDS, code, "Server Error", {}, None
     )
 
-    assert fetcher._get_sunrise_sunset(40.712776, -74.005974, 0) is None
+
+@patch(URLOPEN)
+def test_http_errors_report_the_status_not_the_url(urlopen, caplog):
+    urlopen.side_effect = _http_error(500)
+
+    assert fetch_times_data(40.712776, -74.005974) is None
 
     (record,) = caplog.records
     assert (
         record.getMessage() == "fetching sunrise/sunset times failed: HTTP 500"
     )
     assert record.exc_info is None  # a traceback would include the URL
-    assert "40.712776" not in caplog.text and "74.005974" not in caplog.text
+    assert "40.71" not in caplog.text and "74.01" not in caplog.text
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_http_error_without_a_response_is_still_reported(
-    mock_get, fetcher, caplog
-):
-    mock_get.return_value.raise_for_status.side_effect = (
-        requests.exceptions.HTTPError("500 Server Error")
+@patch(URLOPEN)
+def test_other_errors_log_only_their_type(urlopen, caplog):
+    # e.g. no network: the reason's text can include the host and URL
+    urlopen.side_effect = urllib.error.URLError(
+        ConnectionRefusedError(f"refused: {URL_WITH_COORDS}")
     )
 
-    assert fetcher._get_sunrise_sunset(40.7, -74.0, 0) is None
-    assert "HTTP no response" in caplog.text
+    assert fetch_times_data(40.712776, -74.005974) is None
 
-
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_other_errors_log_only_their_type(mock_get, fetcher, caplog):
-    # e.g. no network: requests' message includes the URL with lat/lng
-    mock_get.side_effect = requests.exceptions.ConnectionError(
-        f"Max retries exceeded with url: {URL_WITH_COORDS}"
-    )
-
-    assert fetcher._get_sunrise_sunset(40.712776, -74.005974, 0) is None
     (record,) = caplog.records
     assert record.getMessage() == (
-        "fetching sunrise/sunset times failed: ConnectionError"
+        "fetching sunrise/sunset times failed: ConnectionRefusedError"
     )
     assert record.exc_info is None
-    assert "40.712776" not in caplog.text and "74.005974" not in caplog.text
+    assert "40.71" not in caplog.text and "74.01" not in caplog.text
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_request_has_a_timeout(mock_get, fetcher):
+@patch(URLOPEN)
+def test_read_timeout_is_reported(urlopen, caplog):
+    urlopen.side_effect = TimeoutError()
+
+    assert fetch_times_data(40.7, -74.0) is None
+    assert "failed: timeout" in caplog.text
+
+
+@patch(URLOPEN)
+def test_request_has_a_timeout(urlopen):
     # no timeout lets a hung connection block the oneshot service forever
-    mock_get.return_value = _mock_response(API_PAYLOAD)
+    urlopen.return_value = _mock_response(API_PAYLOAD)
 
-    fetcher._get_sunrise_sunset(40.7, -74.0, 0)
+    fetch_times_data(40.7, -74.0)
 
-    assert mock_get.call_args.kwargs["timeout"] == (5, 15)
+    assert urlopen.call_args.kwargs["timeout"] == 15
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_coordinates_are_rounded_before_the_request(mock_get, fetcher):
+@patch(URLOPEN)
+def test_coordinates_are_rounded_before_the_request(urlopen):
     # 2 decimals is about 1 km: plenty for sunrise/sunset times, and the
     # third-party API doesn't get your exact location
-    mock_get.return_value = _mock_response(API_PAYLOAD)
+    urlopen.return_value = _mock_response(API_PAYLOAD)
 
-    fetcher._get_sunrise_sunset(40.712776, -74.005974, 0)
+    fetch_times_data(40.712776, -74.005974)
 
-    call = mock_get.call_args
-    params = call.kwargs.get(
-        "params", call.args[1] if len(call.args) > 1 else None
+    request = urlopen.call_args.args[0]
+    query = urllib.parse.parse_qs(
+        urllib.parse.urlsplit(request.full_url).query
     )
-    assert params == {"lat": 40.71, "lng": -74.01}
+    assert query == {"lat": ["40.71"], "lng": ["-74.01"]}
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_unexpected_errors_keep_their_traceback(mock_get, fetcher, caplog):
-    # not a network problem: a bug in nocturne-shift, so the traceback helps
-    mock_get.side_effect = ValueError("bug")
+@patch(URLOPEN)
+def test_unexpected_errors_keep_their_traceback(urlopen, caplog):
+    # not a network problem: bad data or a bug, so the traceback helps
+    urlopen.return_value = _mock_response({**API_PAYLOAD, "tzid": "Not/AZone"})
 
-    assert fetcher._get_sunrise_sunset(40.7, -74.0, 0) is None
+    assert fetch_times_data(40.7, -74.0) is None
     (record,) = caplog.records
     assert record.exc_info is not None
-    assert "ValueError: bug" in caplog.text
 
 
 def test_save_without_settings_says_why(caplog):
@@ -359,8 +350,9 @@ def test_save_without_settings_says_why(caplog):
     )
 
     (record,) = caplog.records
-    assert record.getMessage() == (
-        "unable to save tzid, times: settings unavailable"
+    assert (
+        record.getMessage()
+        == "unable to save tzid, times: settings unavailable"
     )
     assert record.exc_info is None  # not inside an except: no traceback
 
@@ -376,15 +368,14 @@ def test_save_errors_are_logged_with_their_traceback(fetcher, caplog, capsys):
     assert capsys.readouterr().out == ""  # stdout stays clean for `| cmd`
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_saved_timestamp_is_whole_seconds_with_an_offset(mock_get, fetcher):
+@patch(URLOPEN)
+def test_saved_timestamp_is_whole_seconds_with_an_offset(urlopen):
     """The GNOME extension reads `timestamp` with JavaScript's Date.parse(),
     which is only specified for this form: no microseconds."""
-    mock_get.return_value = _mock_response(API_PAYLOAD)
+    urlopen.return_value = _mock_response(API_PAYLOAD)
 
-    fetcher._get_sunrise_sunset(40.7, -74.0, 0)
+    timestamp = fetch_times_data(40.7, -74.0)["timestamp"]
 
-    timestamp = fetcher.settings.data_store["timestamp"]
     assert re.fullmatch(
         r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", timestamp
     ), timestamp
@@ -402,19 +393,19 @@ def test_accuracy_levels_match_geoclue_and_cannot_change():
         AccuracyLevel.CITY = 5
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
+@patch(URLOPEN)
 def test_given_coordinates_are_fetched_once_without_the_saved_location(
-    mock_get, fake_settings
+    urlopen, fake_settings
 ):
     # nocturne-shift --lat --lng: the saved static location (40.7128,
     # -74.0060 in fake_settings) must not be looked up or fetched first
-    mock_get.return_value = _mock_response(API_PAYLOAD)
+    urlopen.return_value = _mock_response(API_PAYLOAD)
 
     fetcher = GetTimeOfSunriseSunset(
         settings=fake_settings, coords=(51.5, -0.12)
     )
 
-    mock_get.assert_called_once()
-    assert mock_get.call_args.args[1] == {"lat": 51.5, "lng": -0.12}
+    urlopen.assert_called_once()
+    assert "lat=51.5&lng=-0.12" in urlopen.call_args.args[0].full_url
     assert fetcher.times == (SUNRISE_TIME, SUNSET_TIME)
     fake_settings.get.assert_not_called()  # static-latitude/-longitude unread

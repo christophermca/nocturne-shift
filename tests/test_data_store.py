@@ -3,6 +3,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+import json
 
 import pytest
 from gi.repository import Gio, GLib
@@ -18,6 +19,12 @@ SCHEMA_XML = next(
 )
 SUNRISE_TIME = "2026-09-25T06:52:10-04:00"
 SUNSET_TIME = "2026-09-25T18:51:30-04:00"
+
+API_PAYLOAD = {
+    "sunrise": SUNRISE_TIME,
+    "sunset": SUNSET_TIME,
+    "tzid": "America/New_York",
+}
 
 
 @pytest.fixture
@@ -38,6 +45,14 @@ def store(tmp_path):
         store.schema, Gio.memory_settings_backend_new(), None
     )
     return store
+
+
+def _mock_response(payload):
+    response = MagicMock()
+    response.__enter__.return_value.read.return_value = json.dumps(
+        payload
+    ).encode()
+    return response
 
 
 @pytest.mark.parametrize(
@@ -62,7 +77,7 @@ def store(tmp_path):
 def test_set_saves_each_type(store, key, value, expected):
     store.set(key, value)
 
-    assert store.data[key] == expected
+    assert store.get(key) == expected
 
 
 def test_get_keys_lists_every_key_in_the_schema(store):
@@ -76,23 +91,18 @@ def test_set_rejects_unsupported_types(store):
         store.set("times", [SUNRISE_TIME, SUNSET_TIME])
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_fetched_times_are_saved_through_settings(mock_get, store, capsys):
+@patch("urllib.request.urlopen")
+def test_fetched_times_are_saved_through_settings(request, store, capsys):
     """The -w path end to end: fetch -> _save -> Settings -> DataStore."""
-    response = MagicMock()
-    response.json.return_value = {
-        "sunrise": SUNRISE_TIME,
-        "sunset": SUNSET_TIME,
-        "tzid": "America/New_York",
-    }
-    mock_get.return_value = response
+    response = Settings
+    request.return_value = _mock_response(API_PAYLOAD)
     fetcher = GetTimeOfSunriseSunset(settings=Settings(store))
 
-    fetcher._get_sunrise_sunset(40.7, -74.0, False)
+    fetcher((40.7, -74.0))
 
     assert "ERROR SAVING" not in capsys.readouterr().err
-    assert store.data["times"] == (SUNRISE_TIME, SUNSET_TIME)
-    assert store.data["tzid"] == "America/New_York"
+    assert store.get("times") == (SUNRISE_TIME, SUNSET_TIME)
+    assert store.get("tzid") == "America/New_York"
 
 
 def test_schema_id_picks_which_schema_to_load(tmp_path):
@@ -198,23 +208,17 @@ def test_a_key_missing_from_the_schema_is_skipped(tmp_path, caplog):
     store.set("tzid", "America/New_York")  # other keys still save
 
     assert "not saving backend-version" in caplog.text
-    assert store.data["tzid"] == "America/New_York"
+    assert store.get("tzid") == "America/New_York"
 
 
-@patch("nocturne_shift.bin.get_sunrise_sunset.requests.get")
-def test_a_fetch_saves_the_installed_version(mock_get, store):
-    response = MagicMock()
-    response.json.return_value = {
-        "sunrise": SUNRISE_TIME,
-        "sunset": SUNSET_TIME,
-        "tzid": "America/New_York",
-    }
-    mock_get.return_value = response
+@patch("urllib.request.urlopen")
+def test_a_fetch_saves_the_installed_version(request, store):
+    request.return_value = _mock_response(API_PAYLOAD)
     fetcher = GetTimeOfSunriseSunset(settings=Settings(store))
 
     with patch(
         "nocturne_shift.bin.get_sunrise_sunset.version", return_value="0.7.6"
     ):
-        fetcher._get_sunrise_sunset(40.7, -74.0, False)
+        fetcher((40.7, -74.0))
 
-    assert store.data["backend-version"] == "0.7.6"
+    assert store.get("backend-version") == "0.7.6"
