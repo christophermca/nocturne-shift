@@ -33,12 +33,15 @@ def _gsettings(path: str, *args, env=GSETTINGS_ENV):
             capture_output=True,
             text=True,
             encoding="utf-8",
+            timeout=10,
         )
         return result
     except FileNotFoundError:
         raise LookupError(
             "gsettings not found (Debian/Ubuntu: install libglib2.0-bin)"
         ) from None
+    except subprocess.TimeoutExpired:
+        raise LookupError(f"gsettings {args[0]} timed out") from None
 
 
 def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> str:
@@ -76,8 +79,6 @@ def _key_type(schema_path, schema_id, key) -> str:
             return rest
         case "enum":
             return "s"
-        case "flags":
-            return "as"
         case "range":
             return rest.split()[0]  # "i 0 10" -> "i"
     raise LookupError(f"unexpected range for {key}: {result.stdout!r}")
@@ -89,10 +90,13 @@ def _key_types(schema_path, schema_id) -> dict[str, str]:
     result = _gsettings(schema_path, "list-keys", schema_id)
     if result.returncode != 0:
         raise LookupError(f"no keys for {schema_id} ({result.stderr.strip()})")
-    return {
-        key: _key_type(schema_path, schema_id, key)
-        for key in result.stdout.split()
-    }
+    types = {}
+    for key in result.stdout.split():
+        try:
+            types[key] = _key_type(schema_path, schema_id, key)
+        except LookupError as e:
+            log.warning("ignoring %s: %s", key, e)
+    return types
 
 
 class DataStore:
@@ -122,13 +126,22 @@ class DataStore:
             log.warning("no %s in the schema in %s", key, self.schema_path)
             return None
 
-        result = _gsettings(self.schema_path, "get", self.schema_id, key)
-
-        if result.returncode != 0:
-            log.error("reading %s failed %s", key, result.stderr.strip())
+        try:
+            result = _gsettings(self.schema_path, "get", self.schema_id, key)
+        except LookupError as e:
+            log.error("reading %s failed: %s", key, e)
             return None
 
-        return from_gvariant(result.stdout.strip())
+        if result.returncode != 0:
+            log.error("reading %s failed: %s", key, result.stderr.strip())
+            return None
+
+        try:
+            return from_gvariant(result.stdout.strip())
+
+        except (ValueError, SyntaxError):
+            log.error("can't read %s: %r", key, result.stdout.strip())
+            return None
 
     def set(self, key: str, value):
         if self.schema_id is None:
