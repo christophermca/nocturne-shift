@@ -1,5 +1,6 @@
 import logging
 import subprocess
+from .handle_gvariant import from_gvariant
 
 # from gi.repository import Gio, GLib
 
@@ -60,7 +61,6 @@ def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> str:
 class DataStore:
 
     def __init__(self, schema_path: str):
-        self.data: Gio.Settings | None = None
         self.schema_path = schema_path
 
         self.schema_id: str | None
@@ -84,22 +84,26 @@ class DataStore:
 
         except Exception as e:
             log.error("settings unavailable, nothing will be saved (%s)", e)
-            self.data = None
+            self.schema_id = None
 
     def get_keys(self) -> list[str]:
-        if self.schema is None:
-            return []
-        else:
-            return sorted(self._types)
+        return sorted(self._types)
 
     def get(self, key: str):
-        if self.data is None:
+        if self.schema_id is None:
             return None
 
-        if key not in self.get_keys:
+        if key not in self._types:
             log.warning("no %s in the schema in %s", key, self.schema_path)
             return None
-        return self.data.get_value(key).unpack()
+
+        result = _gsettings(self.schema_path, "get", self.schema_id, key)
+
+        if result.returncode != 0:
+            log.error("reading %s failed %s", key, result.stderr.strip())
+            return None
+
+        return from_gvariant(result.stdout.strip())
 
     def set(self, key: str, value):
         if self.data is None:
@@ -109,7 +113,7 @@ class DataStore:
         # Writing a key the schema doesn't have aborts the whole process
         # (GLib-GIO-ERROR), so skip it: an older extension's schema may not
         # have a key a newer nocturne-shift saves, like "backend-version".
-        if self.schema is not None and key not in self.get_keys:
+        if self.schema is not None and key not in self._types:
             log.warning(
                 "not saving %s: the schema in %s has no such key",
                 key,
