@@ -17,3 +17,7 @@ def from_gvariant(text: str):
         tokens.append(token)
 
     return ast.literal_eval(tokenize.untokenize(tokens))
+
+
+def to_gvariant():
+    pass
