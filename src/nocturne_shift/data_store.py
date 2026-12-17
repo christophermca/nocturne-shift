@@ -24,10 +24,11 @@ NO_SYSTEM_SCHEMAS = {
 }
 
 
-def _gsettings(path: str = schema_path, *args, env=GSETTINGS_ENV):
+def _gsettings(path: str, *args, env=GSETTINGS_ENV):
+
     try:
         result = subprocess.run(
-            ["gsettings", "--schemadir", path, *args],
+            ["gsettings", "--schemadir", str(path), *args],
             env=env,
             capture_output=True,
             text=True,
@@ -44,7 +45,7 @@ def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> str:
     """The ID of the first of `schema_ids` compiled in `schema_path`, else installed
     system-wide (e.g. /usr/share/glib-2.0/schemas). Raises LookupError."""
     for env in (NO_SYSTEM_SCHEMAS, GSETTINGS_ENV):
-        result = _gsettings(path=schema_path, "list-schemas", env=env)
+        result = _gsettings(schema_path, "list-schemas", env=env)
         if result.returncode != 0:  # no gschemas.compiled in the folder
             raise LookupError(
                 f"no compiled schemas in {schema_path} ({result.stderr.strip()})"
@@ -98,7 +99,7 @@ class DataStore:
             log.warning("no %s in the schema in %s", key, self.schema_path)
             return None
 
-        result = _gsettings(path=self.schema_path, "get", self.schema_id, key)
+        result = _gsettings(self.schema_path, "get", self.schema_id, key)
 
         if result.returncode != 0:
             log.error("reading %s failed %s", key, result.stderr.strip())
@@ -126,10 +127,9 @@ class DataStore:
         except TypeError as e:
             raise TypeError(f"can't save {key}: {e}") from None
 
-        result = _gsettings(path=self.schema_path, "set", self.schema_id, key, text)
+        result = _gsettings(self.schema_path, "set", self.schema_id, key, text)
         if result.returncode != 0:
             raise ValueError(f"saving {key}")
-
 
     @property
     def available(self) -> bool:
