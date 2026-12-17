@@ -19,8 +19,7 @@ Then **Nocturne Shift** will attempt to create a Gsettings Object to store the d
 
 ## Requirements
 - Python 3.10+
-- GLib / GSettings and PyGObject (usually installed with your desktop; on Debian/Ubuntu: `python3-gi`)
-- `glib-compile-schemas` to compile the schema (Debian/Ubuntu: `libglib2.0-bin`)
+- `gsettings` and `glib-compile-schemas` (Debian/Ubuntu: `libglib2.0-bin`)
 - Optional, for `-g` / `--geoclue`: GeoClue 2 and its demo programs
   (`/usr/lib/geoclue-2.0/demos/where-am-i`; Debian/Ubuntu: `geoclue-2-demo`),
   with Location Services on (Settings > Privacy & Security > Location)

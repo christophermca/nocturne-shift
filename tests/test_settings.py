@@ -64,7 +64,7 @@ def test_available_reflects_the_data_store(store, available):
 
 
 def test_missing_schema_means_unavailable(tmp_path, caplog):
-    # Real DataStore and real Gio: an empty directory has no compiled schema,
+    # Real DataStore and real gsettings: an empty directory has no compiled schema,
     # which is exactly a machine without the GNOME extension installed.
     settings = Settings(DataStore(str(tmp_path)))
 

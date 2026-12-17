@@ -134,6 +134,7 @@ class DataStore:
         if self.schema_id is None:
             raise AttributeError("`data` is None")
 
+        # An older extension schema may not have a key a newer nocturne-shift saves
         if key not in self._types:
             log.warning(
                 "not saving %s: the schema in %s has no such key",
@@ -149,7 +150,7 @@ class DataStore:
 
         result = _gsettings(self.schema_path, "set", self.schema_id, key, text)
         if result.returncode != 0:
-            raise ValueError(f"saving {key}")
+            raise ValueError(f"saving {key} failed: {result.stderr.strip()}")
 
     @property
     def available(self) -> bool:
