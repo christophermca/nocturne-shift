@@ -1,9 +1,5 @@
-import gi
 import pytest
 from unittest.mock import patch, MagicMock
-
-gi.require_version("GLib", "2.0")
-from gi.repository import GLib  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -39,7 +35,7 @@ def mock_settings():
         False  # defaults to using "static location"
     )
     # Real Gio.Settings.get_value returns a GLib.Variant, not a tuple.
-    settings.get_value.return_value = GLib.Variant("(dd)", (0.0, 0.0))
+    settings.get_value.return_value = (0.0, 0.0)
     return settings
 
 
