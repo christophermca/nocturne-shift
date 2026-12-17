@@ -10,10 +10,9 @@ PY           := $(VENV)/bin/python
 
 # Each recipe line runs in its own shell, so `. venv/bin/activate` can't carry
 # over to other targets. Call the venv's python directly instead.
-# --system-site-packages reuses the distro's PyGObject/pycairo (building them
-# with pip needs the C headers for cairo and gobject-introspection).
+
 $(PY):
-	$(PYTHON) -m venv --system-site-packages $(VENV)
+	$(PYTHON) -m venv $(VENV)
 	$(PY) -m pip install -U pip
 
 # .PHONY: dev test test-nocov build rebuild publish-testpypi install install-dev upgrade-dev compile-schema edit-schema
@@ -50,7 +49,7 @@ install: testpypi-wheels
 	$(PY) -m pip install $(WHEELS)/nocturne_shift-*.whl
 
 install-global: testpypi-wheels
-	sudo pipx install --global --system-site-packages $(abspath $(WHEELS))/nocturne_shift-*.whl
+	sudo pipx install --global $(abspath $(WHEELS))/nocturne_shift-*.whl
 
 install-dev: dev
 

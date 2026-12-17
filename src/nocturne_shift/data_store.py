@@ -4,7 +4,6 @@ import subprocess
 from .handle_gvariant import from_gvariant, to_gvariant
 
 log = logging.getLogger(__name__)
-default_config_file = ".var/night-shift/data.json"
 
 
 # The schemas nocturne-shift stores its data in, in order of preference:
@@ -25,7 +24,6 @@ NO_SYSTEM_SCHEMAS = {
 
 
 def _gsettings(path: str, *args, env=GSETTINGS_ENV):
-
     try:
         result = subprocess.run(
             ["gsettings", "--schemadir", str(path), *args],
@@ -145,7 +143,7 @@ class DataStore:
 
     def set(self, key: str, value):
         if self.schema_id is None:
-            raise AttributeError("`data` is None")
+            raise AttributeError("`schema_id` is None")
 
         # An older extension schema may not have a key a newer nocturne-shift saves
         if key not in self._types:
