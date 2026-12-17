@@ -1,5 +1,7 @@
 import logging
-from gi.repository import Gio, GLib
+import subprocess
+
+# from gi.repository import Gio, GLib
 
 log = logging.getLogger(__name__)
 default_config_file = ".var/night-shift/data.json"
@@ -13,27 +15,46 @@ SCHEMA_IDS = (
     "org.gnome.shell.extensions.night-shift",
     "com.github.christophermca.night-shift",
 )
+GSETTINGS_ENV = {**os.environ, "LC_ALL": "C.UTF-8"}
+
+NO_SYSTEM_SCHEMAS = {
+    **{k: v for k, v in GSETTINGS_ENV.items() if k != "GSETTINGS_SCHEMA_DIR"},
+    "XDG_DATA_HOME": "/nonexistent",
+    "XDG_DATA_DIRS": "/nonexistent",
+}
 
 
-def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> Gio.SettingsSchema:
-    """The first of `schema_ids` compiled in `schema_path`, else installed
-    system-wide (e.g. /usr/share/glib-2.0/schemas). Raises LookupError."""
+def _gsettings(*args):
     try:
-        source = Gio.SettingsSchemaSource.new_from_directory(
-            str(schema_path), Gio.SettingsSchemaSource.get_default(), False
+        subprocess.run(
+            ["gsettings", "--schemadir", path, *args],
+            env=GSETTINGS_ENV,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
-    except GLib.Error as e:
+    except FileNotFoundError:
         raise LookupError(
-            f"no compiled schemas in {schema_path} ({e.message})"
-        )
+            "gsettings not found (Debian/Ubuntu: install libglib2.0-bin)"
+        ) from None
 
-    # The folder itself first (recursive=False), then system-wide schemas
-    for recursive in (False, True):
+
+def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> str:
+    """The ID of the first of `schema_ids` compiled in `schema_path`, else installed
+    system-wide (e.g. /usr/share/glib-2.0/schemas). Raises LookupError."""
+    for env in (NO_SYSTEM_SCHEMAS, GSETTINGS_ENV):
+        result = _gsettings(schema_path, "list-schemas", env=env)
+        if result.returncode != 0:  # no gschemas.compiled in the folder
+            raise LookupError(
+                f"no compiled schemas in {schema_path} ({result.stderr.strip()})"
+            )
+
+        found = set(result.stdout.split())
+
         for schema_id in schema_ids:
-            schema = source.lookup(schema_id, recursive)
-            if schema is not None:
-                return schema
-    raise LookupError(f"no Night Shift schema in {schema_path}")
+            if schema_id in found:
+                return schema_id
+        raise LookupError(f"No Night Shift schema in {schema_path}")
 
 
 class DataStore:
@@ -42,11 +63,24 @@ class DataStore:
         self.data: Gio.Settings | None = None
         self.schema_path = schema_path
 
-        self.schema: Gio.SettingsSchema | None = None
+        self.schema_id: str | None
+        self._types: dict[str, str]
 
         try:
-            self.schema = _find_schema(self.schema_path)
-            self.data = Gio.Settings.new_full(self.schema, None, None)
+            self.schema_id = _find_schema(self.schema_path)
+            # TODO Set self._types dynamically.
+            self._types = {
+                "backend-version": "s",
+                "day-or-night": "s",
+                "last-known-coordinates": "(dd)",
+                "static-latitude": "s",
+                "static-longitude": "s",
+                "times": "(ss)",
+                "timestamp": "s",
+                "tzid": "s",
+                "use-geoclue": "b",
+            }
+        # self.data = Gio.Settings.new_full(self.schema, None, None)
 
         except Exception as e:
             log.error("settings unavailable, nothing will be saved (%s)", e)
@@ -56,13 +90,13 @@ class DataStore:
         if self.schema is None:
             return []
         else:
-            return sorted(self.schema.list_keys())
+            return sorted(self._types)
 
     def get(self, key: str):
         if self.data is None:
             return None
 
-        if not self.schema.has_key(key):
+        if key not in self.get_keys:
             log.warning("no %s in the schema in %s", key, self.schema_path)
             return None
         return self.data.get_value(key).unpack()
@@ -75,7 +109,7 @@ class DataStore:
         # Writing a key the schema doesn't have aborts the whole process
         # (GLib-GIO-ERROR), so skip it: an older extension's schema may not
         # have a key a newer nocturne-shift saves, like "backend-version".
-        if self.schema is not None and not self.schema.has_key(key):
+        if self.schema is not None and key not in self.get_keys:
             log.warning(
                 "not saving %s: the schema in %s has no such key",
                 key,
@@ -91,7 +125,7 @@ class DataStore:
             case int():
                 self.data.set_int(key, value)
             case tuple():
-                value_type = self.schema.get_key(key).get_value_type()
+                value_type = self.types[key]
                 self.data.set_value(
                     key, GLib.Variant(value_type.dup_string(), value)
                 )
