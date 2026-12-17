@@ -7,14 +7,20 @@ def from_gvariant(text: str):
     """Turn what `gsettings get` prints into a Python value.
     true -> True
     false -> False
+    Raises ValueError (or SyntaxError) for text it can't read.
     """
     tokens = []
-    for token in tokenize.generate_tokens(io.StringIO(text).readline):
-        if token.type == tokenize.NAME:  # bare words, never text inside quotes
-            if token.string not in ("true", "false"):
-                raise ValueError(f"unexpected {token.string!r} in {text!r}")
-            token = token._replace(string=token.string.capitalize())
-        tokens.append(token)
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.NAME:  # bare words, never quoted text
+                if token.string not in ("true", "false"):
+                    raise ValueError(
+                        f"unexpected {token.string!r} in {text!r}"
+                    )
+                token = token._replace(string=token.string.capitalize())
+            tokens.append(token)
+    except tokenize.TokenError as e:  # e.g. an unclosed ( or '
+        raise ValueError(f"can't parse {text!r} ({e.args[0]})") from None
 
     return ast.literal_eval(tokenize.untokenize(tokens))
 
