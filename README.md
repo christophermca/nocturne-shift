@@ -6,21 +6,20 @@ Nocturne Shift will lookup the time of the sunrise and sunset for the provided l
 
 ## Features
 
-* Looks up today's sunrise and sunset times for a location (`-w`)
+* Looks up today's sunrise and sunset times for a location
     * from GeoClue (`-g`) or fixed coordinates (`--lat` / `--lng`)
 * Checks whether it's currently day or night (`-c`)
 
 ## How It Works
 
-**Night Shift** can use the provided `latitude` and `longitude` OR will use `geoclue` to determine your systems geolocation.
-Next **Night shift** will determine the time for sunrise and sunset.
+**Nocturne Shift** can use the provided `latitude` and `longitude` OR will use `geoclue` to determine your systems geolocation.
+Next **Nocturne Shift** will determine the time for sunrise and sunset.
 
-Then **Night Shift** will attempt to create a Gsettings Object to store the data.
+Then **Nocturne Shift** will attempt to create a Gsettings Object to store the data.
 
 ## Requirements
 - Python 3.10+
-- GLib / GSettings and PyGObject (usually installed with your desktop; on Debian/Ubuntu: `python3-gi`)
-- `glib-compile-schemas` to compile the schema (Debian/Ubuntu: `libglib2.0-bin`)
+- `gsettings` and `glib-compile-schemas` (Debian/Ubuntu: `libglib2.0-bin`)
 - Optional, for `-g` / `--geoclue`: GeoClue 2 and its demo programs
   (`/usr/lib/geoclue-2.0/demos/where-am-i`; Debian/Ubuntu: `geoclue-2-demo`),
   with Location Services on (Settings > Privacy & Security > Location)
@@ -28,20 +27,23 @@ Then **Night Shift** will attempt to create a Gsettings Object to store the data
 ## Installation
 
 ```bash
-pipx install --system-site-packages nocturne-shift
+pipx install nocturne-shift
 ```
 
-`--system-site-packages` uses your distro's PyGObject instead of building it.
 
 ### With GNOME
 
-For the systemd timers and the Night Shift GNOME extension, install
-[`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift)
-instead; it includes `nocturne-shift`:
+Install [`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift)
+instead. It includes `nocturne-shift` and adds systemd timers that update the
+times and switch day/night automatically:
 
 ```bash
 pipx install --system-site-packages gnome-night-shift
 ```
+
+Install the [Night Shift GNOME extension](https://github.com/christophermca/gnome-shell-extension-night-shift)
+separately; nocturne-shift saves its data in the extension's settings.
+
 ## Usage
 
 ```sh
@@ -54,7 +56,7 @@ Get the times for the sunrise/sunset
 
 positional arguments:
   {services}
-    services            handle Night-Shift services
+    services            Handle gnome-night-shift services
 
 options:
   -h, --help            show this help message and exit

@@ -1,24 +1,36 @@
-import gi
 import pytest
 from unittest.mock import patch, MagicMock
-
-gi.require_version("GLib", "2.0")
-from gi.repository import GLib  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     """Fail any test that would make a real HTTP request.
 
-    Tests that patch `...get_sunrise_sunset.requests.get` never reach this.
+    Tests that patch `urllib.request.urlopen` never reach this.
     """
 
     def refuse(*args, **kwargs):
         raise RuntimeError(
-            "test tried to reach the network; patch requests.get"
+            "test tried to reach the network; patch urllib.request.urlopen"
         )
 
-    monkeypatch.setattr("requests.sessions.Session.request", refuse)
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_settings(monkeypatch, tmp_path):
+    """Keep every test away from your real settings.
+
+    DataStore runs `gsettings` with data_store.GSETTINGS_ENV. The keyfile
+    backend saves to $XDG_CONFIG_HOME/glib-2.0/settings/keyfile, here in
+    tmp_path, instead of dconf; and each `gsettings` call, a new process,
+    sees what the last one saved (the memory backend wouldn't).
+    """
+    from nocturne_shift import data_store
+
+    env = data_store.GSETTINGS_ENV
+    monkeypatch.setitem(env, "GSETTINGS_BACKEND", "keyfile")
+    monkeypatch.setitem(env, "XDG_CONFIG_HOME", str(tmp_path / "config"))
 
 
 @pytest.fixture(autouse=True)
@@ -32,14 +44,12 @@ def _patch_settings(mock_settings):
 
 @pytest.fixture
 def mock_settings():
-    """Mock Gio.Settings object"""
     settings = MagicMock()
     settings.get_string.return_value = ""
     settings.get_boolean.return_value = (
         False  # defaults to using "static location"
     )
-    # Real Gio.Settings.get_value returns a GLib.Variant, not a tuple.
-    settings.get_value.return_value = GLib.Variant("(dd)", (0.0, 0.0))
+    settings.get_value.return_value = (0.0, 0.0)
     return settings
 
 

@@ -42,12 +42,17 @@ def test_lat_lng_fetches_and_exits_cleanly(
 ):
     argv("--lat=40.7", "--lng=-74.0")
 
+    mock_fetcher.return_value.times = TIMES
     result = cli.main()
 
+    # the typed coordinates go in at creation, so it fetches once, for them
     mock_fetcher.assert_called_once_with(
-        0, False, settings=settings_class.return_value
+        0,
+        False,
+        settings=settings_class.return_value,
+        coords=(40.7, -74.0),
     )
-    mock_fetcher.return_value.assert_called_with((40.7, -74.0), 0)
+    mock_fetcher.return_value.assert_not_called()  # no second fetch
     mock_check.assert_not_called()
     assert result is None
 
@@ -56,14 +61,14 @@ def test_lat_lng_with_check_now_flag_checks_the_fetched_times(
     argv, mock_fetcher, mock_check, settings_class
 ):
     argv("--lat=40.7", "--lng=-74.0", "--check-now")
-    mock_fetcher.return_value.return_value = TIMES
+    mock_fetcher.return_value.times = TIMES
 
     cli.main()
 
     mock_fetcher.assert_called_once_with(
-        0, False, settings=settings_class.return_value
+        0, False, settings=settings_class.return_value, coords=(40.7, -74.0)
     )
-    mock_fetcher.return_value.assert_called_with((40.7, -74.0), 0)
+    mock_fetcher.return_value.assert_not_called()
 
     settings = settings_class.return_value
 

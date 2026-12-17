@@ -19,12 +19,7 @@ log = logging.getLogger(__name__)
 
 
 class Settings:
-    """Wraps the extension's Gio.Settings.
-
-    `Settings()` returns the Gio.Settings object, or None when the schema
-    isn't installed (for example the GNOME extension is missing). Callers
-    must handle None; nocturne-shift keeps working, it just can't save.
-    """
+    """Wraps the extension's settings."""
 
     def __init__(self, data_store: DataStore | None = None):
 
@@ -33,10 +28,6 @@ class Settings:
             if data_store is not None
             else DataStore(DEFAULT_SCHEMA_PATH)
         )
-
-    @property
-    def data(self):
-        return self.data_store.data
 
     @property
     def available(self) -> bool:
