@@ -34,9 +34,8 @@ pipx install nocturne-shift
 
 ### With GNOME
 
-For the systemd timers and the Night Shift GNOME extension, install
-[`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift)
-instead; it includes `nocturne-shift`:
+Install [`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift)
+it includes `nocturne-shift`:
 
 ```bash
 pipx install --system-site-packages gnome-night-shift
