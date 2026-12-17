@@ -12,10 +12,10 @@ Nocturne Shift will lookup the time of the sunrise and sunset for the provided l
 
 ## How It Works
 
-**Night Shift** can use the provided `latitude` and `longitude` OR will use `geoclue` to determine your systems geolocation.
-Next **Night shift** will determine the time for sunrise and sunset.
+**Nocturne Shift** can use the provided `latitude` and `longitude` OR will use `geoclue` to determine your systems geolocation.
+Next **Nocturne shift** will determine the time for sunrise and sunset.
 
-Then **Night Shift** will attempt to create a Gsettings Object to store the data.
+Then **Nocturne Shift** will attempt to create a Gsettings Object to store the data.
 
 ## Requirements
 - Python 3.10+
@@ -28,10 +28,9 @@ Then **Night Shift** will attempt to create a Gsettings Object to store the data
 ## Installation
 
 ```bash
-pipx install --system-site-packages nocturne-shift
+pipx install nocturne-shift
 ```
 
-`--system-site-packages` uses your distro's PyGObject instead of building it.
 
 ### With GNOME
 
@@ -54,7 +53,7 @@ Get the times for the sunrise/sunset
 
 positional arguments:
   {services}
-    services            handle Night-Shift services
+    services            Handle gnome-night-shift services
 
 options:
   -h, --help            show this help message and exit
