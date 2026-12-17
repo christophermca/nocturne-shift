@@ -134,9 +134,6 @@ class DataStore:
         if self.schema_id is None:
             raise AttributeError("`data` is None")
 
-        # Writing a key the schema doesn't have aborts the whole process
-        # (GLib-GIO-ERROR), so skip it: an older extension's schema may not
-        # have a key a newer nocturne-shift saves, like "backend-version".
         if key not in self._types:
             log.warning(
                 "not saving %s: the schema in %s has no such key",
