@@ -60,6 +60,41 @@ def _find_schema(schema_path, schema_ids=SCHEMA_IDS) -> str:
     raise LookupError(f"no Night Shift schema in {schema_path}")
 
 
+def _key_type(schema_path, schema_id, key) -> str:
+    """The GVariant type of `key`, from `gsettings range`, which prints:
+    "type (ss)" for most keys, "enum" + its values for enums and choices
+    (saved as strings), "flags" + values for flags (a list of strings),
+    or "range i 0 10" for numbers with a range."""
+    result = _gsettings(schema_path, "range", schema_id, key)
+    if result.returncode != 0:
+        raise LookupError(
+            f"no type for {key} in {schema_id} ({result.stderr.strip()})"
+        )
+    kind, _, rest = result.stdout.partition("\n")[0].partition(" ")
+    match kind:
+        case "type":
+            return rest
+        case "enum":
+            return "s"
+        case "flags":
+            return "as"
+        case "range":
+            return rest.split()[0]  # "i 0 10" -> "i"
+    raise LookupError(f"unexpected range for {key}: {result.stdout!r}")
+
+
+def _key_types(schema_path, schema_id) -> dict[str, str]:
+    """{key: GVariant type} for every key in the schema that was found, so
+    a key an older schema doesn't have isn't read or saved."""
+    result = _gsettings(schema_path, "list-keys", schema_id)
+    if result.returncode != 0:
+        raise LookupError(f"no keys for {schema_id} ({result.stderr.strip()})")
+    return {
+        key: _key_type(schema_path, schema_id, key)
+        for key in result.stdout.split()
+    }
+
+
 class DataStore:
 
     def __init__(self, schema_path: str):
@@ -70,19 +105,7 @@ class DataStore:
 
         try:
             self.schema_id = _find_schema(self.schema_path)
-            # TODO Set self._types dynamically.
-            self._types = {
-                "backend-version": "s",
-                "day-or-night": "s",
-                "last-known-coordinates": "(dd)",
-                "static-latitude": "s",
-                "static-longitude": "s",
-                "times": "(ss)",
-                "timestamp": "s",
-                "tzid": "s",
-                "use-geoclue": "b",
-            }
-        # self.data = Gio.Settings.new_full(self.schema, None, None)
+            self._types = _key_types(self.schema_path, self.schema_id)
 
         except Exception as e:
             log.error("settings unavailable, nothing will be saved (%s)", e)
