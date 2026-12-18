@@ -1,8 +1,6 @@
 #!/usr/bin/python
 # PYTHON_ARG_COMPLETE_OK
-from .bin.get_sunrise_sunset import GetTimeOfSunriseSunset
-from .bin.is_day_or_night import is_day_or_night
-
+from .core import fetch_times, day_or_night
 import logging
 import argparse
 import argcomplete
@@ -19,63 +17,52 @@ except importlib.metadata.PackageNotFoundError:
 
 
 def load_commands(subparsers) -> dict:
-    """Let installed plugins add subcommands; returns {command: handler}.
+    return {}
+    # """Let installed plugins add subcommands; returns {command: handler}.
 
-    A plugin registers in its own pyproject.toml:
-        [project.entry-points."night_shift.commands"]
-        services = "night_shift_services.cli:register"
-    `register(subparsers)` adds its parser and returns `handler(args)`.
-    """
-    handlers = {}
-    for entry_point in importlib.metadata.entry_points(group=PLUGIN_GROUP):
-        try:
-            handlers[entry_point.name] = entry_point.load()(subparsers)
-        except (
-            Exception
-        ) as e:  # a broken plugin must not take the core CLI down
-            log.warning("skipping plugin %r (%s)", entry_point.name, e)
+    # A plugin registers in its own pyproject.toml:
+    #     [project.entry-points."night_shift.commands"]
+    #     services = "night_shift_services.cli:register"
+    # `register(subparsers)` adds its parser and returns `handler(args)`.
+    # """
+    # handlers = {}
+    # for entry_point in importlib.metadata.entry_points(group=PLUGIN_GROUP):
+    #     try:
+    #         handlers[entry_point.name] = entry_point.load()(subparsers)
+    #     except (
+    #         Exception
+    #     ) as e:  # a broken plugin must not take the core CLI down
+    #         log.warning("skipping plugin %r (%s)", entry_point.name, e)
 
-    # Commands whose plugin isn't installed still parse, and say how to get them
-    for name, extra in OPTIONAL_COMMANDS.items():
-        if name not in handlers:
-            stub = subparsers.add_parser(
-                name, help=f"(not installed: pip install '{extra}')"
-            )
-            stub.add_argument(
-                "rest", nargs=argparse.REMAINDER
-            )  # accept anything
-            handlers[name] = _not_installed(name, extra)
-    return handlers
-
-
-def check(times=None, settings=None, verbose=0):
-    try:
-        is_day_or_night(times, settings, verbose)
-    except AttributeError:
-        log.exception("check() failed")
+    # # Commands whose plugin isn't installed still parse, and say how to get them
+    # for name, extra in OPTIONAL_COMMANDS.items():
+    #     if name not in handlers:
+    #         stub = subparsers.add_parser(
+    #             name, help=f"(not installed: pip install '{extra}')"
+    #         )
+    #         stub.add_argument(
+    #             "rest", nargs=argparse.REMAINDER
+    #         )  # accept anything
+    #         handlers[name] = _not_installed(name, extra)
+    # return handlers
 
 
-def run_once(
-    verbose: int = 0,
-    override: bool = False,
-    check_now: bool | str | None = False,
-    use_geoclue: bool | None = False,
-    settings: Settings | None = None,
-):
-    try:
-        sunrise_sunset = GetTimeOfSunriseSunset(
-            verbose, override, use_geoclue, settings
-        )
-        if check_now != False:
-            try:
-                check(sunrise_sunset.times, settings, verbose)
-            except Exception:
-                log.exception("check() failed")
-    except Exception:
-        log.exception("run_once() failed")
+def _not_installed(name, extra):
+    def handler(args):
+        sys.exit(f"nocturne-shift {name} requires: pip install '{extra}'")
+
+    return handler
+
+
+# def check(times=None, settings=None, verbose=0):
+#     try:
+#         is_day_or_night(times, settings, verbose)
+#     except AttributeError:
+#         log.exception("check() failed")
 
 
 def main():
+    print("IN MAIN")
     logging.basicConfig(
         level=logging.INFO,
         format="nocturne-shift: %(levelname)s: %(message)s",
@@ -86,7 +73,7 @@ def main():
     )
 
     sub_parsers = parser.add_subparsers(dest="command")
-    commands = load_commands(sub_parsers)
+    # commands = load_commands(sub_parsers)
 
     parser.add_argument(
         "--lat",
@@ -158,56 +145,55 @@ def main():
         logging.getLogger("nocturne_shift").setLevel(logging.DEBUG)
 
     # ------------ Plugin Commands
-    if args.command in commands:
-        return commands[args.command](args)
+    # if args.command in commands:
+    #     return commands[args.command](args)
 
     # ------------ Watch
     if args.watch != False:
-        settings = (
-            Settings(DataStore(args.watch)) if args.watch else Settings()
-        )
+        pass
+        # settings = (
+        #     Settings(DataStore(args.watch)) if args.watch else Settings()
+        # )
 
-        # TODO validate using run_once will work here.
-        return run_once(
-            verbose=args.verbose,
-            override=args.override,
-            check_now=False,  # the watch option only gets the current location if location has changed for an OVERRIDE flag was passed
-            use_geoclue=None,  # watch will handle use settings
-            settings=settings,
-        )
+        # # TODO validate using run_once will work here.
+        # return run_once(
+        #     verbose=args.verbose,
+        #     override=args.override,
+        #     check_now=False,  # the watch option only gets the current location if location has changed for an OVERRIDE flag was passed
+        #     use_geoclue=None,  # watch will handle use settings
+        #     settings=settings,
+        # )
 
     # ------------ Static coordinates
     elif args.latitude != None and args.longitude != None:
         # One Settings per run, shared by everything below, so a missing schema is reported once. Only created on paths that need it.
-        settings = Settings()
-        coords = (args.latitude, args.longitude)
-        sunrise_sunset = GetTimeOfSunriseSunset(
-            args.verbose, args.override, settings=settings, coords=coords
+        times: tuple[str, str] | None = None
+        sunrise_sunset = fetch_times(
+            args.latitude, args.longitude, args.verbose
         )
-        times = sunrise_sunset.times
 
-        if args.check_now != False:
-            return check(times, settings, args.verbose)
+        if sunrise_sunset:
+            times = (sunrise_sunset.sunrise, sunrise_sunset.sunset)
+
+        if times and args.check_now != False:
+            return day_or_night(times, args.verbose)
 
     # ------------ Using Geoclue
     elif args.use_geoclue:
-        settings = Settings()
-        return run_once(
-            args.verbose,
-            args.override,
-            args.check_now,
-            args.use_geoclue,
-            settings,
-        )
+        pass
+        # settings = Settings()
+        # return run_once(
+        #     args.verbose,
+        #     args.override,
+        #     args.check_now,
+        #     args.use_geoclue,
+        #     settings,
+        # )
 
     elif args.check_now != False:
-        settings = (
-            Settings(DataStore(args.check_now))
-            if type(args.check_now) is str
-            else Settings()
-        )
-
-        check(settings=settings, verbose=args.verbose)
+        if type(args.check_now) is str:
+            times = (sunrise_sunset.sunrise, sunrise_sunset.sunset)
+            return day_or_night(times, args.check_now, verbose=args.verbose)
         return None
     else:
         parser.print_help()

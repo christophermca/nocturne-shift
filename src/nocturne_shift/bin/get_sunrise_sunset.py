@@ -45,10 +45,6 @@ def _installed_version() -> str:
         return ""
 
 
-def notice_error(data: str):
-    log.error("fetching sunrise/sunset times failed: %s", data)
-
-
 def fetch_times_data(lat: float, lng: float, verbose: int = 0) -> dict | None:
     params = {"lat": round(lat, 2), "lng": round(lng, 2)}
     try:
@@ -125,17 +121,14 @@ class GetTimeOfSunriseSunset:
         self.settings = settings
         self.agent = None
         self.times: tuple[str, str] | None = None
-        if coords is None:
-            coords = self.determine_location()
-            # Determine Time of sunrise/sunset
 
         if coords:
             data = fetch_times_data(*coords, self.verbose)
-            if not data:
-                return None
-
-            self._save(data)
-            self.times = data["times"]
+            if data:
+                print(data.sunrise, data.sunset, data.tzid)
+                return (data.sunrise, data.sunset)
+            else:
+                None
 
     def __call__(
         self, coords: tuple[float, float], verbose: int | None = None
@@ -146,9 +139,7 @@ class GetTimeOfSunriseSunset:
         if not data:
             return None
 
-        self._save(data)
-        self.times = data["times"]
-        return self.times
+        return (data.sunrise, data.sunset) if data else None
 
     def determine_location(self) -> tuple[float, float] | None:
         if self.use_geoclue is None and self.settings is not None:

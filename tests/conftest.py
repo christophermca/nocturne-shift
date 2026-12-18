@@ -33,26 +33,6 @@ def _isolated_settings(monkeypatch, tmp_path):
     monkeypatch.setitem(env, "XDG_CONFIG_HOME", str(tmp_path / "config"))
 
 
-@pytest.fixture(autouse=True)
-def _patch_settings(mock_settings):
-    with patch(
-        "nocturne_shift.bin.get_sunrise_sunset.Settings"
-    ) as mock_settings_class:
-        mock_settings_class.return_value.return_value = mock_settings
-        yield mock_settings_class
-
-
-@pytest.fixture
-def mock_settings():
-    settings = MagicMock()
-    settings.get_string.return_value = ""
-    settings.get_boolean.return_value = (
-        False  # defaults to using "static location"
-    )
-    settings.get_value.return_value = (0.0, 0.0)
-    return settings
-
-
 @pytest.fixture
 def argv(monkeypatch):
     def set_args(*args):
