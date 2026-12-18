@@ -1,5 +1,27 @@
 from datetime import datetime
+from dataclasses import dataclass
+from enum import IntEnum
 import logging
+import json
+import urllib
+import urllib.error
+import urllib.parse
+import urllib.request
+import subprocess
+
+import threading
+import logging
+
+from zoneinfo import ZoneInfo
+from collections import namedtuple
+from enum import IntEnum
+from importlib.metadata import PackageNotFoundError, version
+
+NOAA = "https://api.sunrise-sunset.org/v2"
+TIME_THRESHOLD = 3
+GEOCLUE_TIMEOUT = 30
+TIMEOUT = 15
+MAX_BYTES = 64 * 1024  # the response is ~1KB. Refuse anything larger
 
 log = logging.getLogger(__name__)
 
@@ -11,10 +33,24 @@ class SunTimes:
     tzid: str
 
 
+class AccuracyLevel(IntEnum):
+    """Geoclue's accuracy levels (GClueAccuracyLevel), for where-am-i."""
+
+    COUNTRY = 1
+    CITY = 4
+    NEIGHBORHOOD = 5
+    STREET = 6
+    EXACT = 8
+
+
+def notice_error(data: str):
+    log.error("fetching sunrise/sunset times failed: %s", data)
+
+
 def fetch_times(lat: float, lng: float, verbose: int = 0) -> SunTimes | None:
     # was fetch_times_data(lat: float, lng: float, verbose: int = 0) -> dict | None:
-    params = {"lat": round(lat, 2), "lng": round(lng, 2)}
     try:
+        params = {"lat": round(lat, 2), "lng": round(lng, 2)}
         query = urllib.parse.urlencode(params)
         request = urllib.request.Request(
             f"{NOAA}?{query}",
@@ -38,25 +74,14 @@ def fetch_times(lat: float, lng: float, verbose: int = 0) -> SunTimes | None:
                 response_data["sunset"]
             ).isoformat()
 
-            times = (sunrise, sunset)
-            data = {
-                "timestamp": datetime.now()
-                .astimezone()
-                .isoformat(timespec="seconds"),
-                # The extension compares this with the oldest version it
-                # works with, and tells the user to upgrade if it's older.
-                "backend-version": _installed_version(),
-                "tzid": tzid,
-                "times": times,
-            }
-
             if verbose > 1:
                 json_string = json.dumps(
                     response_data, indent=4, sort_keys=True
                 )
 
                 log.debug("API response: %s", json_string)
-            return data
+
+            return SunTimes(sunrise, sunset, tzid)
 
     except (
         urllib.error.HTTPError
@@ -97,7 +122,7 @@ def day_or_night(
         )
         return None
 
-    current_time = now
+    current_time = (now or datetime.now()).time()
 
     # Checks if currrent time is after sunrise or sunset
     DAY_NIGHT: str
@@ -116,3 +141,17 @@ def day_or_night(
 
     print(f"{DAY_NIGHT}")
     return DAY_NIGHT
+
+
+class GetTimeOfSunriseSunset:
+    """Deprecated: use fetch_times()."""
+
+    def __init__(self, verbose=0, coords=None):
+        self.verbose = verbose
+        self.times = self(coords) if coords else None
+
+    def __call__(self, coords, verbose=None):
+        result = fetch_times(
+            *coords, self.verbose if verbose is None else verbose
+        )
+        return (result.sunrise, result.sunset) if result else None

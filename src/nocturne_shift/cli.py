@@ -1,12 +1,11 @@
 #!/usr/bin/python
 # PYTHON_ARG_COMPLETE_OK
-from .bin.get_sunrise_sunset import GetTimeOfSunriseSunset
-from .bin.is_day_or_night import is_day_or_night
-
+from .core import fetch_times, day_or_night
 import logging
 import argparse
 import argcomplete
 import importlib.metadata
+import sys
 
 PLUGIN_GROUP = "night_shift.commands"
 OPTIONAL_COMMANDS = {"services": "gnome-night-shift"}
@@ -48,34 +47,15 @@ def load_commands(subparsers) -> dict:
     return handlers
 
 
-def check(times=None, settings=None, verbose=0):
-    try:
-        is_day_or_night(times, settings, verbose)
-    except AttributeError:
-        log.exception("check() failed")
+def _not_installed(name, extra):
+    def handler(args):
+        sys.exit(f"nocturne-shift {name} requires: pip install '{extra}'")
 
-
-def run_once(
-    verbose: int = 0,
-    override: bool = False,
-    check_now: bool | str | None = False,
-    use_geoclue: bool | None = False,
-    settings: Settings | None = None,
-):
-    try:
-        sunrise_sunset = GetTimeOfSunriseSunset(
-            verbose, override, use_geoclue, settings
-        )
-        if check_now != False:
-            try:
-                check(sunrise_sunset.times, settings, verbose)
-            except Exception:
-                log.exception("check() failed")
-    except Exception:
-        log.exception("run_once() failed")
+    return handler
 
 
 def main():
+    print("IN MAIN")
     logging.basicConfig(
         level=logging.INFO,
         format="nocturne-shift: %(levelname)s: %(message)s",
@@ -161,53 +141,32 @@ def main():
     if args.command in commands:
         return commands[args.command](args)
 
-    # ------------ Watch
-    if args.watch != False:
-        settings = (
-            Settings(DataStore(args.watch)) if args.watch else Settings()
-        )
-
-        # TODO validate using run_once will work here.
-        return run_once(
-            verbose=args.verbose,
-            override=args.override,
-            check_now=False,  # the watch option only gets the current location if location has changed for an OVERRIDE flag was passed
-            use_geoclue=None,  # watch will handle use settings
-            settings=settings,
-        )
-
     # ------------ Static coordinates
     elif args.latitude != None and args.longitude != None:
         # One Settings per run, shared by everything below, so a missing schema is reported once. Only created on paths that need it.
-        settings = Settings()
-        coords = (args.latitude, args.longitude)
-        sunrise_sunset = GetTimeOfSunriseSunset(
-            args.verbose, args.override, settings=settings, coords=coords
+        times: tuple[str, str] | None = None
+        sunrise_sunset = fetch_times(
+            args.latitude, args.longitude, args.verbose
         )
-        times = sunrise_sunset.times
 
-        if args.check_now != False:
-            return check(times, settings, args.verbose)
+        if sunrise_sunset:
+            times = (sunrise_sunset.sunrise, sunrise_sunset.sunset)
+
+        if times and args.check_now != False:
+            return day_or_night(times, args.verbose)
 
     # ------------ Using Geoclue
-    elif args.use_geoclue:
-        settings = Settings()
-        return run_once(
-            args.verbose,
-            args.override,
-            args.check_now,
-            args.use_geoclue,
-            settings,
-        )
 
-    elif args.check_now != False:
-        settings = (
-            Settings(DataStore(args.check_now))
-            if type(args.check_now) is str
-            else Settings()
+    elif (
+        args.watch is not False
+        or args.use_geoclue
+        or isinstance(args.check_now, str)
+    ):
+        # Deprecated arguments.
+        parser.error(
+            "-w, -g and -c PATH moved to gnome-night-shift; "
+            "use --lat/--lng here, or `gnome-night-shift setup`"
         )
-
-        check(settings=settings, verbose=args.verbose)
         return None
     else:
         parser.print_help()
