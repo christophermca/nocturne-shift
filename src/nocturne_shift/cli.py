@@ -2,11 +2,8 @@
 # PYTHON_ARG_COMPLETE_OK
 from .bin.get_sunrise_sunset import GetTimeOfSunriseSunset
 from .bin.is_day_or_night import is_day_or_night
-from .bin.settings import Settings
-from .data_store import DataStore
 
 import logging
-import sys
 import argparse
 import argcomplete
 import importlib.metadata
@@ -49,13 +46,6 @@ def load_commands(subparsers) -> dict:
             )  # accept anything
             handlers[name] = _not_installed(name, extra)
     return handlers
-
-
-def _not_installed(name, extra):
-    def handler(args):
-        sys.exit(f"nocturne-shift {name} requires: pip install '{extra}'")
-
-    return handler
 
 
 def check(times=None, settings=None, verbose=0):
