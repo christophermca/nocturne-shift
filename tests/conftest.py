@@ -1,5 +1,8 @@
 import pytest
+import os
 from unittest.mock import patch, MagicMock
+
+GSETTINGS_ENV = {**os.environ, "LC_ALL": "C.UTF-8"}
 
 
 @pytest.fixture(autouse=True)
@@ -21,14 +24,13 @@ def _no_network(monkeypatch):
 def _isolated_settings(monkeypatch, tmp_path):
     """Keep every test away from your real settings.
 
-    DataStore runs `gsettings` with data_store.GSETTINGS_ENV. The keyfile
+    DataStore runs `gsettings` with GSETTINGS_ENV. The keyfile
     backend saves to $XDG_CONFIG_HOME/glib-2.0/settings/keyfile, here in
     tmp_path, instead of dconf; and each `gsettings` call, a new process,
     sees what the last one saved (the memory backend wouldn't).
     """
-    from nocturne_shift import data_store
 
-    env = data_store.GSETTINGS_ENV
+    env = GSETTINGS_ENV
     monkeypatch.setitem(env, "GSETTINGS_BACKEND", "keyfile")
     monkeypatch.setitem(env, "XDG_CONFIG_HOME", str(tmp_path / "config"))
 

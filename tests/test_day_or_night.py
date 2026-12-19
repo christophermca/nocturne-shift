@@ -86,9 +86,8 @@ def test_given_times_work_without_settings():
         assert day_or_night(TIMES) == "night"
 
 
-def test_when_time_and_settings_are_None():
-    with pytest.raises(AttributeError):
-        day_or_night(None)
+def test_without_times_returns_None():
+    assert day_or_night(None) is None
 
 
 def test_times_from_an_earlier_day_still_work():

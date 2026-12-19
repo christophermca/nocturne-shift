@@ -5,6 +5,7 @@ import logging
 import argparse
 import argcomplete
 import importlib.metadata
+import sys
 
 PLUGIN_GROUP = "night_shift.commands"
 OPTIONAL_COMMANDS = {"services": "gnome-night-shift"}
@@ -17,34 +18,33 @@ except importlib.metadata.PackageNotFoundError:
 
 
 def load_commands(subparsers) -> dict:
-    return {}
-    # """Let installed plugins add subcommands; returns {command: handler}.
+    """Let installed plugins add subcommands; returns {command: handler}.
 
-    # A plugin registers in its own pyproject.toml:
-    #     [project.entry-points."night_shift.commands"]
-    #     services = "night_shift_services.cli:register"
-    # `register(subparsers)` adds its parser and returns `handler(args)`.
-    # """
-    # handlers = {}
-    # for entry_point in importlib.metadata.entry_points(group=PLUGIN_GROUP):
-    #     try:
-    #         handlers[entry_point.name] = entry_point.load()(subparsers)
-    #     except (
-    #         Exception
-    #     ) as e:  # a broken plugin must not take the core CLI down
-    #         log.warning("skipping plugin %r (%s)", entry_point.name, e)
+    A plugin registers in its own pyproject.toml:
+        [project.entry-points."night_shift.commands"]
+        services = "night_shift_services.cli:register"
+    `register(subparsers)` adds its parser and returns `handler(args)`.
+    """
+    handlers = {}
+    for entry_point in importlib.metadata.entry_points(group=PLUGIN_GROUP):
+        try:
+            handlers[entry_point.name] = entry_point.load()(subparsers)
+        except (
+            Exception
+        ) as e:  # a broken plugin must not take the core CLI down
+            log.warning("skipping plugin %r (%s)", entry_point.name, e)
 
-    # # Commands whose plugin isn't installed still parse, and say how to get them
-    # for name, extra in OPTIONAL_COMMANDS.items():
-    #     if name not in handlers:
-    #         stub = subparsers.add_parser(
-    #             name, help=f"(not installed: pip install '{extra}')"
-    #         )
-    #         stub.add_argument(
-    #             "rest", nargs=argparse.REMAINDER
-    #         )  # accept anything
-    #         handlers[name] = _not_installed(name, extra)
-    # return handlers
+    # Commands whose plugin isn't installed still parse, and say how to get them
+    for name, extra in OPTIONAL_COMMANDS.items():
+        if name not in handlers:
+            stub = subparsers.add_parser(
+                name, help=f"(not installed: pip install '{extra}')"
+            )
+            stub.add_argument(
+                "rest", nargs=argparse.REMAINDER
+            )  # accept anything
+            handlers[name] = _not_installed(name, extra)
+    return handlers
 
 
 def _not_installed(name, extra):
@@ -52,13 +52,6 @@ def _not_installed(name, extra):
         sys.exit(f"nocturne-shift {name} requires: pip install '{extra}'")
 
     return handler
-
-
-# def check(times=None, settings=None, verbose=0):
-#     try:
-#         is_day_or_night(times, settings, verbose)
-#     except AttributeError:
-#         log.exception("check() failed")
 
 
 def main():
@@ -73,7 +66,7 @@ def main():
     )
 
     sub_parsers = parser.add_subparsers(dest="command")
-    # commands = load_commands(sub_parsers)
+    commands = load_commands(sub_parsers)
 
     parser.add_argument(
         "--lat",
@@ -145,24 +138,8 @@ def main():
         logging.getLogger("nocturne_shift").setLevel(logging.DEBUG)
 
     # ------------ Plugin Commands
-    # if args.command in commands:
-    #     return commands[args.command](args)
-
-    # ------------ Watch
-    if args.watch != False:
-        pass
-        # settings = (
-        #     Settings(DataStore(args.watch)) if args.watch else Settings()
-        # )
-
-        # # TODO validate using run_once will work here.
-        # return run_once(
-        #     verbose=args.verbose,
-        #     override=args.override,
-        #     check_now=False,  # the watch option only gets the current location if location has changed for an OVERRIDE flag was passed
-        #     use_geoclue=None,  # watch will handle use settings
-        #     settings=settings,
-        # )
+    if args.command in commands:
+        return commands[args.command](args)
 
     # ------------ Static coordinates
     elif args.latitude != None and args.longitude != None:
@@ -179,21 +156,17 @@ def main():
             return day_or_night(times, args.verbose)
 
     # ------------ Using Geoclue
-    elif args.use_geoclue:
-        pass
-        # settings = Settings()
-        # return run_once(
-        #     args.verbose,
-        #     args.override,
-        #     args.check_now,
-        #     args.use_geoclue,
-        #     settings,
-        # )
 
-    elif args.check_now != False:
-        if type(args.check_now) is str:
-            times = (sunrise_sunset.sunrise, sunrise_sunset.sunset)
-            return day_or_night(times, args.check_now, verbose=args.verbose)
+    elif (
+        args.watch is not False
+        or args.use_geoclue
+        or isinstance(args.check_now, str)
+    ):
+        # Deprecated arguments.
+        parser.error(
+            "-w, -g and -c PATH moved to gnome-night-shift; "
+            "use --lat/--lng here, or `gnome-night-shift setup`"
+        )
         return None
     else:
         parser.print_help()
