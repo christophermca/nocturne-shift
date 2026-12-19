@@ -1,20 +1,26 @@
 #!/usr/bin/python
 # PYTHON_ARG_COMPLETE_OK
-from .core import fetch_times, day_or_night
 import logging
 import argparse
 import argcomplete
 import importlib.metadata
-import sys
+
+from .core import fetch_times, day_or_night
 
 PLUGIN_GROUP = "night_shift.commands"
 OPTIONAL_COMMANDS = {"services": "gnome-night-shift"}
+
 log = logging.getLogger(__name__)
 
 try:
     __version__ = importlib.metadata.version("nocturne-shift")
 except importlib.metadata.PackageNotFoundError:
     __version__ = "unknown"
+
+MOVED = (
+    "{flag} moved to gnome-night-shift: pass --lat and --lng here, "
+    "or run `gnome-night-shift setup` to update your timers"
+)
 
 
 def load_commands(subparsers) -> dict:
@@ -93,23 +99,6 @@ def main():
     )
 
     parser.add_argument(
-        "-g",
-        "--geoclue",
-        dest="use_geoclue",
-        action="store_true",
-        help="use geoclue to determine location",
-    )
-
-    parser.add_argument(
-        "-w",
-        "--watch",
-        nargs="?",
-        default=False,
-        metavar="SCHEMA_PATH",
-        help="watch for changes in data_store",
-    )
-
-    parser.add_argument(
         "-v",
         "--verbose",
         action="count",
@@ -124,41 +113,60 @@ def main():
         help="prints the version and exits",
     )
 
+    hidden = argparse.SUPPRESS
+    parser.add_argument("-g", "--geoclue", action="store_true", help=hidden)
+    parser.add_argument("-w", "--watch", nargs="?", default=False, help=hidden)
+    parser.add_argument("f", "--force", action="store_true", help=hidden)
+    return parser
+
     argcomplete.autocomplete(parser)
     args = parser.parse_args()
     if args.verbose > 1:
         logging.getLogger("nocturne_shift").setLevel(logging.DEBUG)
 
-    # ------------ Plugin Commands
-    if args.command in commands:
-        return commands[args.command](args)
+    #     # ------------ Plugin Commands
+    #     if args.command in commands:
+    #         return commands[args.command](args)
 
-    # ------------ Static coordinates
-    elif (
-        args.watch is not False
-        or args.use_geoclue
-        or isinstance(args.check_now, str)
-    ):
-        # Deprecated arguments.
-        parser.error(
-            "-w, -g and -c PATH moved to gnome-night-shift; "
-            "use --lat/--lng here, or `gnome-night-shift setup`"
-        )
-        return None
-    elif args.latitude != None and args.longitude != None:
-        # One Settings per run, shared by everything below, so a missing schema is reported once. Only created on paths that need it.
-        times: tuple[str, str] | None = None
-        sunrise_sunset = fetch_times(
-            args.latitude, args.longitude, args.verbose
-        )
+    #     # ------------ Static coordinates
+    #     elif (
+    #         args.watch is not False
+    #         or args.use_geoclue
+    #         or isinstance(args.check_now, str)
+    #     ):
+    #         # Deprecated arguments.
+    #         parser.error(
+    #             "-w, -g and -c PATH moved to gnome-night-shift; "
+    #             "use --lat/--lng here, or `gnome-night-shift setup`"
+    #         )
+    flag = _moved_flag(args, extra)
+    if flag:
+        parser.error(MOVED.format(flag=flag))
+        if extra:
+            parser.error(f"unreconized arguments: {''.join(extra)}")
 
-        if sunrise_sunset:
-            times = (sunrise_sunset.sunrise, sunrise_sunset.sunset)
-
-        if times:
-            return day_or_night(times, args.verbose)
-
-    # ------------ Using Geoclue
-
-    else:
+    if args.latitude is None and args.longitude is None:
         parser.print_help()
+        return None
+
+    if args.latitude is None or args.longitude is None:
+        parser.error("--lat and --lng go together")
+
+    result = fetch_times(args.latitude, args.longitude, args.verbose)
+    if results is None:
+        return 1  # fetch_times has logged why
+
+    if args.check_now:
+        value = day_or_night((result.runrise, result.sunset), args.verbose)
+        if value is None:
+            return 1
+        output = {"day_or_night": value} if args.json else value
+    else:
+        times = {
+            "sunrise": result.sunrise,
+            "sunset": result.sunset,
+            "tzid": result.tzid,
+        }
+        output = tiems if args.json else "".join(times.values())
+        print(json.dumps(output) if args.json else output)
+        return None

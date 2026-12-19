@@ -1,62 +1,13 @@
-import time
-import sys
-import io
 import json
-import re
-import pytest
-from unittest.mock import Mock, patch, MagicMock, create_autospec
-import subprocess
-import urllib
+from unittest.mock import patch, MagicMock
 import urllib.error
 import urllib.parse
 import urllib.request
 from nocturne_shift.core import (
     GetTimeOfSunriseSunset,
-    AccuracyLevel,
     SunTimes,
     fetch_times,
 )
-
-REAL_POPEN = subprocess.Popen
-AGENT_CMD = ["/usr/lib/geoclue-2.0/demos/agent"]
-WHERE_AM_I_CMD = [
-    "/usr/lib/geoclue-2.0/demos/where-am-i",
-    f"--accuracy-level={AccuracyLevel.STREET.value}",  # street level
-    "--time-threshold=3",
-]
-
-# What geoclue's where-am-i actually prints (note the trailing degree signs).
-WHERE_AM_I_OUTPUT = """\
-Client object: /org/freedesktop/GeoClue2/Client/1
-New location:
-Latitude:    40.712800°
-Longitude:   -74.006000°
-Accuracy:    50.000000 meters
-Timestamp:   Mon 13 Oct 2026 09:00:00 AM EDT (1791896400 seconds since the Epoch)
-"""
-
-
-def fake_process(output=""):
-    """A Popen-shaped fake. Real Popen sets .stdout in __init__, so autospec
-    can't see it; give it a real text stream that returns "" at EOF."""
-    proc = create_autospec(REAL_POPEN, instance=True)
-    proc.stdout = io.StringIO(output)
-    return proc
-
-
-@pytest.fixture
-def popen():
-    with patch(
-        "nocturne_shift.bin.get_sunrise_sunset.subprocess.Popen"
-    ) as popen:
-        yield popen
-
-
-@pytest.fixture
-def fetcher():
-    # With no settings, __init__ finds no static location and fetches nothing.
-    fetcher = fetch_times()
-    return fetcher
 
 
 def _mock_response(payload):
@@ -208,18 +159,6 @@ def test_unexpected_errors_keep_their_traceback(urlopen, caplog):
     assert fetch_times(40.7, -74.0) is None
     (record,) = caplog.records
     assert record.exc_info is not None
-
-
-def test_accuracy_levels_match_geoclue_and_cannot_change():
-    assert [(level.name, level.value) for level in AccuracyLevel] == [
-        ("COUNTRY", 1),
-        ("CITY", 4),
-        ("NEIGHBORHOOD", 5),
-        ("STREET", 6),
-        ("EXACT", 8),
-    ]
-    with pytest.raises(AttributeError):
-        AccuracyLevel.CITY = 5
 
 
 @patch(URLOPEN)
