@@ -1,5 +1,6 @@
 import pytest
-from unittest.mock import ANY, patch
+import json
+from unittest.mock import patch
 
 from nocturne_shift.core import SunTimes
 from nocturne_shift.cli import main
@@ -10,13 +11,17 @@ RESULT = SunTimes(*TIMES, "America/New_York")
 
 @pytest.fixture
 def mock_fetcher():
-    with patch("nocturne_shift.cli.fetch_times", autospec=True) as fetcher:
+    with patch(
+        "nocturne_shift.cli.fetch_times", autospec=True, return_value=RESULT
+    ) as fetcher:
         yield fetcher
 
 
 @pytest.fixture
 def mock_check():
-    with patch("nocturne_shift.cli.day_or_night") as check:
+    with patch(
+        "nocturne_shift.cli.day_or_night", autospec=True, return_value="day"
+    ) as check:
         yield check
 
 
@@ -29,35 +34,105 @@ def test_no_arguments_prints_help(mock_fetcher):
     assert result is not None
 
 
-def test_lat_lng_fetches_and_exits_cleanly(argv, mock_fetcher, mock_check):
+def test_lat_lng_fetches_and_exits_cleanly(
+    argv, mock_fetcher, mock_check, capsys
+):
     argv("--lat=40.7", "--lng=-74.0")
 
-    mock_fetcher.return_value = RESULT
-    result = main()
-    assert result is None
+    assert main() is None
 
-    # the typed coordinates go in at creation, so it fetches once, for them
-    # mock_fetcher.assert_called_once_with(
-    #     0,
-    #     False,
-    #     coords=(40.7, -74.0),
-    # )
-    # mock_fetcher.return_value.assert_not_called()  # no second fetch
-    # mock_check.assert_not_called()
-    # assert result is None
+    mock_fetcher.assert_called_once_with(40.7, -74.0, 0)
+    mock_check.assert_not_called()
+    assert (
+        capsys.readouterr().out == f"{TIMES[0]} {TIMES[1]} America/New_York\n"
+    )
 
 
-def test_lat_lng_with_check_now_flag_checks_the_fetched_times(
-    argv, mock_fetcher, mock_check
-):
-    argv("--lat=40.7", "--lng=-74.0", "--check-now")
-    mock_fetcher.return_value = RESULT
+def test_lat_lng_json(argv, mock_fetcher, capsys):
+    argv("--lat=40.7", "--lng=-74.0", "--json")
 
     main()
 
-    mock_fetcher.assert_called_once()
+    assert json.loads(capsys.readouterr().out) == {
+        "sunrise": TIMES[0],
+        "sunset": TIMES[1],
+        "tzid": "America/New_York",
+    }
 
-    mock_check.assert_called_once_with(TIMES, 0)
+
+def test_verbose_reaches_fetch_times(argv, mock_fetcher):
+    argv("--lat=40.7", "--lng=-74.0", "--vv")
+
+    main()
+
+    mock_fetcher.assert_called_with(40.7, -74.0, 2)  # lat, lng, verboae
+
+
+def test_a_failed_fetch_exits_1_and_prints_nothing(argv, mock_fetcher, capsys):
+    argv("--lat=40.7", "--lng=-74.0")
+    mock_fetcher.return_value = None
+
+    assert main() == 1
+    assert capsys.readouterr().out == ""
+
+
+# --- -c/ --check-now: print day or night ------------------------------------------------------
+
+
+@pytest.mark.parametrize("flag", ["-c", "--check-now"])
+def test_check_now_prints_day_or_night(argv, mock_fetcher, capsys, flag):
+    argv("--lat=40.7", "--lng=-74.0", flag, "-v")
+
+    assert main() is None
+    mock_check.assert_called_once_with(TIMES, 1)
+    assert capsys.readouterr().out.strip() == "day"
+
+
+def test_check_now_json(argv, mock_fetcher, mock_check, capsys):
+    argv("--lat=40.7", "--lng=-74.0", "-c", "--json")
+
+    main()
+
+    assert json.loads(capsys.readouterr().out) == {"day_or_night": "day"}
+
+
+def test_check_now_exits_1_when_times_are_unusable(
+    argv, mock_fetcher, mock_check, capsys
+):
+    argv("--lat=40.7", "--lng=-74.0", "-c")
+    mock_check.return_value = None
+
+    assert main() == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_check_now_after_a_failed_fetch_does_not_check(
+    argv, mock_fetcher, mock_check
+):
+    argv("--lat=40.7", "--lng=-74.0", "-c")
+    mock_fetcher.return_value = None
+    assert main == 1
+    mock_check.assert_not_called()
+
+
+# --- Usage errors------------------------------------------------------
+def test_no_args_prints_help(argv, mock_fetcher, capsys):
+    argv()
+    assert main() == None
+    assert "usage:" in capsys.readouterr().out
+    mock_fetcher.assert_not_called()
+
+
+@pytest.mark.parametrize("args", [["--lat=40.7"], ["--lng=-74.0"]])
+def test_lat_or_lng_alone_is_a_usage_error(argv, mock_fetcher, capsys, args):
+    argv(*args)
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 2
+    assert "--lat and --lng go together" in capsys.readouterr().err
+    mock_fetcher.assert_not_called()
 
 
 def test_non_numeric_coordinate_is_a_usage_error(argv, mock_fetcher, capsys):
@@ -71,221 +146,55 @@ def test_non_numeric_coordinate_is_a_usage_error(argv, mock_fetcher, capsys):
     mock_fetcher.assert_not_called()
 
 
-# --- -c / --check-now [SCHEMA_PATH] -------------------------------------------
-def test_given_check_now_fails_throws_error(argv, caplog):
-    argv("--check-now")
-    with patch(
-        "nocturne_shift.core.day_or_night",
-    ) as fn:
-
-        fn.side_effect = AttributeError()
-        result = main()
-
-        assert result is None
-
-
-# def test_check_now_uses_default_settings(argv, mock_check):
-#     argv("--check-now")
-
-#     result = cli.main()
-
-#     assert result is None
-
-
-# def test_check_now_with_schema_path_uses_that_data_store(
-#     argv, mock_check, data_store_class
-# ):
-#     argv("--check-now", "/path/to/schemas")
-
-#     cli.main()
-
-#     data_store_class.assert_called_once_with("/path/to/schemas")
-#     settings_class.assert_called_once_with(data_store_class.return_value)
-#     mock_check.assert_called_once_with(
-#         settings=settings_class.return_value, verbose=0
-#     )
-
-
-# # --- -g / --geoclue -----------------------------------------------------------
-
-
-# def test_geoclue_fetches_with_one_shared_settings(
-#     argv, mock_fetcher, mock_check, settings_class
-# ):
-#     argv("-g", "-v", "-f")
-
-#     cli.main()
-
-#     settings_class.assert_called_once_with()
-#     verbose = 1  # verbose is a count now
-#     mock_fetcher.assert_called_once_with(
-#         verbose,
-#         True,
-#         True,
-#         settings_class.return_value,
-#     )
-
-
-# def test_geoclue_without_check_now_does_not_check(
-#     argv, mock_fetcher, mock_check
-# ):
-#     argv("-g")
-
-#     cli.main()
-
-#     mock_check.assert_not_called()
-
-
-# def test_geoclue_with_check_now_FLAG_checks_the_fetched_times(
-#     argv, mock_fetcher, mock_check, settings_class
-# ):
-#     argv("-g", "--check-now")
-#     mock_fetcher.return_value.times = TIMES
-
-#     cli.main()
-
-#     mock_check.assert_called_once_with(TIMES, settings_class.return_value, 0)
-
-
-# # --- -w / --watch [SCHEMA_PATH] -----------------------------------------------
-
-
-# def test_watch_with_schema_path_fetches_with_that_data_store(
-#     argv, mock_fetcher, mock_check, settings_class, data_store_class
-# ):
-#     argv("--watch", "/path/to/schemas")
-
-#     cli.main()
-
-#     data_store_class.assert_called_once_with("/path/to/schemas")
-#     settings_class.assert_called_once_with(data_store_class.return_value)
-#     mock_fetcher.assert_called_once_with(
-#         0, False, None, settings_class.return_value
-#     )
-
-
-# def test_no_args_prints_help(argv, mock_fetcher, capsys):
-#     argv()
-
-#     cli.main()
-
-#     assert "usage:" in capsys.readouterr().out
-#     mock_fetcher.assert_not_called()
-
-
-# # --- check() and run_once() ------------------------------------------------------
-
-
-# def test_check_passes_times_and_settings_through_and_returns_none():
-#     settings = object()
-
-#     with patch("nocturne_shift.cli.is_day_or_night", autospec=True) as fn:
-#         result = cli.check(TIMES, settings)
-
-#     fn.assert_called_once_with(TIMES, settings, 0)
-#     assert result is None  # a string here would become exit status 1
-
-
-# def test_check_without_times_uses_saved_times():
-#     with patch("nocturne_shift.cli.is_day_or_night", autospec=True) as fn:
-#         cli.check()
-
-#     fn.assert_called_once_with(None, None, 0)
-
-
-# def test_run_once_shares_settings_with_fetch_and_check(
-#     mock_fetcher, mock_check
-# ):
-#     settings = object()
-#     mock_fetcher.return_value.times = TIMES
-
-#     cli.run_once(check_now=None, settings=settings)  # None: -c given, no path
-
-#     mock_fetcher.assert_called_once_with(False, False, False, settings)
-#     mock_check.assert_called_once_with(TIMES, settings, 0)
-
-
-# def test_run_once_without_check_now_does_not_check(mock_fetcher, mock_check):
-#     cli.run_once(check_now=False)
-
-#     mock_check.assert_not_called()
-
-
-# def test_run_once_catches_fetch_errors(mock_fetcher, caplog):
-#     mock_fetcher.side_effect = RuntimeError("offline")
-
-#     cli.run_once()
-
-#     (record,) = caplog.records
-#     assert record.getMessage() == "run_once() failed"
-#     assert "RuntimeError: offline" in caplog.text
-
-
-# def test_run_once_catches_check_errors(mock_fetcher, caplog):
-#     mock_fetcher.return_value.times = ("06:52", "18:51")
-
-#     with patch(
-#         "nocturne_shift.cli.check", side_effect=AttributeError("no schema")
-#     ) as check:
-#         cli.run_once(check_now=None)
-
-#     check.assert_called_once()
-
-#     (record,) = caplog.records
-#     assert record.getMessage() == "check() failed"
-#     assert "AttributeError: no schema" in caplog.text
-
-
-# # --- -v / --verbose and -w / --watch ---------------------------------------------
-
-
-# @pytest.mark.parametrize(
-#     "args",
-#     [
-#         ["--check-now"],
-#         ["--check-now", "/path/to/schemas"],
-#         ["--lat=40.7", "--lng=-74.0", "--check-now"],
-#         ["-g", "--check-now"],
-#     ],
-#     ids=["-c", "-c PATH", "--lat --lng -c", "-g -c"],
-# )
-# def test_verbose_reaches_is_day_or_night(argv, mock_fetcher, args):
-#     argv(*args, "-vv")
-#     mock_fetcher.return_value.return_value = TIMES  # sunrise_sunset(coords)
-#     mock_fetcher.return_value.times = TIMES  # run_once reads .times
-
-#     with patch("nocturne_shift.cli.is_day_or_night", autospec=True) as fn:
-#         cli.main()
-
-#     # autospec matches by signature, so this passes however check() spells the call
-#     fn.assert_called_once_with(ANY, ANY, verbose=2)
-
-
-# @pytest.mark.parametrize(
-#     "args, checks",
-#     [
-#         (["--watch", "/path/to/schemas"], False),
-#         (["--watch", "/path/to/schemas", "--check-now"], False),
-#     ],
-#     ids=["-w", "-w -c"],
-# )
-# def test_watch_DOESNOT_check_with_check_now(
-#     argv, mock_fetcher, mock_check, args, checks
-# ):
-#     argv(*args)
-#     mock_fetcher.return_value.times = TIMES  # what a real fetch sets
-
-#     cli.main()
-
-#     assert mock_check.called is checks
-
-
-# def test_watch_without_path_uses_the_default_settings(
-#     argv, mock_fetcher, settings_class, data_store_class
-# ):
-#     argv("--watch")
-
-#     cli.main()
-
-#     settings_class.assert_called_once_with()
-#     data_store_class.assert_not_called()
+# --- flags removed in 3.0.0 ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "args, flag",
+    [
+        (["-w"], "-w"),
+        (["-w", "/path/to/schemas"], "-w"),
+        (["-g"], "-g"),
+        (["-g", "-c"], "-g"),
+        (["-f"], "-f"),
+        (["-c", "/path/to/schemas"], "-c SCHEMA_PATH"),
+        # checked before --lat/--lng, so nothing is fetched
+        (["--lat=1", "--lng=2", "-w", "/path/to/schemas"], "-w"),
+    ],
+)
+def test_removed_flags_say_where_they_went(
+    argv, mock_fetcher, capsys, args, flag
+):
+    argv(*args)
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 2  # systemd marks the old unit as failed
+    err = capsys.readouterr().err
+    assert f"{flag} moved to gnome-night-shift" in err
+    assert "gnome-night-shift setup" in err
+    mock_fetcher.assert_not_called()
+
+
+@pytest.mark.parametrize("args", [["--nope"], ["--lat=1", "--lng=2", "x"]])
+def test_unknown_arguments_are_a_usage_error(argv, mock_fetcher, capsys, args):
+    argv(*args)
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    assert exc.value.code == 2
+    assert "unrecognized arguments" in capsys.readouterr().err
+    mock_fetcher.assert_not_called()
+
+
+def test_removed_flags_are_hidden_from_help(argv, capsys):
+    argv("--help")
+
+    with pytest.raises(SystemExit):
+        main()
+
+    out = capsys.readouterr().out
+    for flag in ("--watch", "--geoclue", "--force"):
+        assert flag not in out

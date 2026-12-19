@@ -1,25 +1,18 @@
 from datetime import datetime
 from dataclasses import dataclass
-from enum import IntEnum
-import logging
 import json
 import urllib
 import urllib.error
 import urllib.parse
 import urllib.request
-import subprocess
 
-import threading
 import logging
 
 from zoneinfo import ZoneInfo
-from collections import namedtuple
 from enum import IntEnum
 from importlib.metadata import PackageNotFoundError, version
 
 NOAA = "https://api.sunrise-sunset.org/v2"
-TIME_THRESHOLD = 3
-GEOCLUE_TIMEOUT = 30
 TIMEOUT = 15
 MAX_BYTES = 64 * 1024  # the response is ~1KB. Refuse anything larger
 
@@ -31,16 +24,6 @@ class SunTimes:
     sunrise: str  # ISO 8601
     sunset: str
     tzid: str
-
-
-class AccuracyLevel(IntEnum):
-    """Geoclue's accuracy levels (GClueAccuracyLevel), for where-am-i."""
-
-    COUNTRY = 1
-    CITY = 4
-    NEIGHBORHOOD = 5
-    STREET = 6
-    EXACT = 8
 
 
 def notice_error(data: str):
@@ -139,7 +122,6 @@ def day_or_night(
 
     DAY_NIGHT = "day" if is_day else "night"
 
-    print(f"{DAY_NIGHT}")
     return DAY_NIGHT
 
 
