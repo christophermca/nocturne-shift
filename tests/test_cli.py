@@ -23,9 +23,14 @@ def mock_check():
 # --- latitude / longitude ---------------------------------------------------
 
 
+def test_no_arguments_prints_help(mock_fetcher):
+    mock_fetcher.return_value = RESULT
+    result = main()
+    assert result is not None
+
+
 def test_lat_lng_fetches_and_exits_cleanly(argv, mock_fetcher, mock_check):
     argv("--lat=40.7", "--lng=-74.0")
-    print("findme")
 
     mock_fetcher.return_value = RESULT
     result = main()

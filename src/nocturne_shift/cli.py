@@ -21,8 +21,8 @@ def load_commands(subparsers) -> dict:
     """Let installed plugins add subcommands; returns {command: handler}.
 
     A plugin registers in its own pyproject.toml:
-        [project.entry-points."night_shift.commands"]
-        services = "night_shift_services.cli:register"
+        [project.entry-points."gnome_night_shift.commands"]
+        services = "gnome_night_shift_services.cli:register"
     `register(subparsers)` adds its parser and returns `handler(args)`.
     """
     handlers = {}
@@ -55,7 +55,6 @@ def _not_installed(name, extra):
 
 
 def main():
-    print("IN MAIN")
     logging.basicConfig(
         level=logging.INFO,
         format="nocturne-shift: %(levelname)s: %(message)s",
@@ -91,13 +90,6 @@ def main():
         nargs="?",
         default=False,
         help="compares current time with sunrise/sunset time",
-    )
-    parser.add_argument(
-        "-f",
-        "--force",
-        dest="override",
-        action="store_true",
-        help="ignores cached data",
     )
 
     parser.add_argument(
@@ -142,21 +134,6 @@ def main():
         return commands[args.command](args)
 
     # ------------ Static coordinates
-    elif args.latitude != None and args.longitude != None:
-        # One Settings per run, shared by everything below, so a missing schema is reported once. Only created on paths that need it.
-        times: tuple[str, str] | None = None
-        sunrise_sunset = fetch_times(
-            args.latitude, args.longitude, args.verbose
-        )
-
-        if sunrise_sunset:
-            times = (sunrise_sunset.sunrise, sunrise_sunset.sunset)
-
-        if times and args.check_now != False:
-            return day_or_night(times, args.verbose)
-
-    # ------------ Using Geoclue
-
     elif (
         args.watch is not False
         or args.use_geoclue
@@ -168,5 +145,20 @@ def main():
             "use --lat/--lng here, or `gnome-night-shift setup`"
         )
         return None
+    elif args.latitude != None and args.longitude != None:
+        # One Settings per run, shared by everything below, so a missing schema is reported once. Only created on paths that need it.
+        times: tuple[str, str] | None = None
+        sunrise_sunset = fetch_times(
+            args.latitude, args.longitude, args.verbose
+        )
+
+        if sunrise_sunset:
+            times = (sunrise_sunset.sunrise, sunrise_sunset.sunset)
+
+        if times:
+            return day_or_night(times, args.verbose)
+
+    # ------------ Using Geoclue
+
     else:
         parser.print_help()

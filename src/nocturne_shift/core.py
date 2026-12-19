@@ -146,7 +146,12 @@ def day_or_night(
 class GetTimeOfSunriseSunset:
     """Deprecated: use fetch_times()."""
 
-    def __init__(self, verbose=0, coords=None):
+    def __init__(
+        self, verbose: int = 0, coords: tuple[str, str] | None = None
+    ):
+        if not isinstance(verbose, int):
+            raise TypeError("pass coords=(lat, lng) as a keyword")
+
         self.verbose = verbose
         self.times = self(coords) if coords else None
 
