@@ -141,3 +141,17 @@ def day_or_night(
 
     print(f"{DAY_NIGHT}")
     return DAY_NIGHT
+
+
+class GetTimeOfSunriseSunset:
+    """Deprecated: use fetch_times()."""
+
+    def __init__(self, verbose=0, coords=None):
+        self.verbose = verbose
+        self.times = self(coords) if coords else None
+
+    def __call__(self, coords, verbose=None):
+        result = fetch_times(
+            *coords, self.verbose if verbose is None else verbose
+        )
+        return (result.sunrise, result.sunset) if result else None
