@@ -105,13 +105,15 @@ def day_or_night(
         )
         return None
 
-    current_time = (now or datetime.now()).time()
+    current_time = (now or datetime.now()).astimezone().time()
 
     # Checks if currrent time is after sunrise or sunset
     DAY_NIGHT: str
 
     if verbose >= 1:
-        print(sunrise, current_time, sunset)
+        log.info(
+            "sunrise %s, now %s, sunset %s", sunrise, current_time, sunset
+        )
 
     if sunrise <= sunset:
         is_day = sunrise <= current_time < sunset

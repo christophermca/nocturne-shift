@@ -20,7 +20,7 @@ keywords = ["sunrise", "sunset", "day night", "dark mode", "night shift", "dark 
 
 classifiers = [
   "Programming Language :: Python :: 3",
-  "Operating System :: POSIX :: Linux",
+  "Operating System :: OS Independent",
   "Development Status :: 4 - Beta"
 ]
 
@@ -45,11 +45,6 @@ dev = [
 
 test = [
   "pytest", "pytest-cov", "freezegun", "tomli; python_version < '3.11'"
-]
-
-[tool.setuptools.package-data]
-"nocturne_shift" =  [
-  "schemas/*.xml"
 ]
 
 [tool.setuptools_scm]
