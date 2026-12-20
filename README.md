@@ -12,17 +12,13 @@ Nocturne Shift will lookup the time of the sunrise and sunset for the provided l
 
 ## How It Works
 
-**Nocturne Shift** can use the provided `latitude` and `longitude` OR will use `geoclue` to determine your systems geolocation.
-Next **Nocturne Shift** will determine the time for sunrise and sunset.
+**Nocturne Shift** Using the provided`latitude` and `longitude`.  **Nocturne Shift** will determine the time for sunrise and sunset.
 
 Then **Nocturne Shift** will attempt to create a Gsettings Object to store the data.
 
 ## Requirements
 - Python 3.10+
 - `gsettings` and `glib-compile-schemas` (Debian/Ubuntu: `libglib2.0-bin`)
-- Optional, for `-g` / `--geoclue`: GeoClue 2 and its demo programs
-  (`/usr/lib/geoclue-2.0/demos/where-am-i`; Debian/Ubuntu: `geoclue-2-demo`),
-  with Location Services on (Settings > Privacy & Security > Location)
 
 ## Installation
 
@@ -47,27 +43,17 @@ separately; nocturne-shift saves its data in the extension's settings.
 ## Usage
 
 ```sh
-usage: nocturne-shift [-h] [--lat [LATITUDE]] [--lng [LONGITUDE]]
-                      [-c [SCHEMA_PATH]] [-f] [-g] [-w [SCHEMA_PATH]] [-v]
-                      [--version]
-                      {services} ...
+usage: nocturne-shift [-h] [--lat LATITUDE] [--lng LONGITUDE] [-c] [--json] [-v] [--version]
 
 Get the times for the sunrise/sunset
 
-positional arguments:
-  {services}
-    services            Handle gnome-night-shift services
 
 options:
   -h, --help            show this help message and exit
   --lat [LATITUDE]      sets the latitude coordinate
   --lng [LONGITUDE]     sets the longitude coordinate
-  -c [SCHEMA_PATH], --check-now [SCHEMA_PATH]
-                        compares current time with sunrise/sunset time
-  -f, --force           ignores cached data
-  -g, --geoclue         use geoclue to determine location
-  -w [SCHEMA_PATH], --watch [SCHEMA_PATH]
-                        watch for changes in data_store
+  -c , --check-now      print `day` or `night` instead of times
+  --json                print the result as JSON
   -v, --verbose         prints additional information
   --version             prints the version and exit
 ```
