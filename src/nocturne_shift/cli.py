@@ -1,14 +1,12 @@
 #!/usr/bin/python
 # PYTHON_ARG_COMPLETE_OK
+import json
 import logging
 import argparse
 import argcomplete
 import importlib.metadata
 
 from .core import fetch_times, day_or_night
-
-PLUGIN_GROUP = "night_shift.commands"
-OPTIONAL_COMMANDS = {"services": "gnome-night-shift"}
 
 log = logging.getLogger(__name__)
 
@@ -23,61 +21,33 @@ MOVED = (
 )
 
 
-def load_commands(subparsers) -> dict:
-    """Let installed plugins add subcommands; returns {command: handler}.
+def _moved_flag(args, extra: list[str]) -> str | None:
+    """The first removed flag that was given, as the user would type it.
 
-    A plugin registers in its own pyproject.toml:
-        [project.entry-points."gnome_night_shift.commands"]
-        services = "gnome_night_shift_services.cli:register"
-    `register(subparsers)` adds its parser and returns `handler(args)`.
+    `extra` is what argparse didn't recognise: after -c, that's the
+    SCHEMA_PATH old timers pass (`nocturne-shift -c PATH`).
     """
-    handlers = {}
-    for entry_point in importlib.metadata.entry_points(group=PLUGIN_GROUP):
-        try:
-            handlers[entry_point.name] = entry_point.load()(subparsers)
-        except (
-            Exception
-        ) as e:  # a broken plugin must not take the core CLI down
-            log.warning("skipping plugin %r (%s)", entry_point.name, e)
-
-    # Commands whose plugin isn't installed still parse, and say how to get them
-    for name, extra in OPTIONAL_COMMANDS.items():
-        if name not in handlers:
-            stub = subparsers.add_parser(
-                name, help=f"(not installed: pip install '{extra}')"
-            )
-            stub.add_argument(
-                "rest", nargs=argparse.REMAINDER
-            )  # accept anything
-            handlers[name] = _not_installed(name, extra)
-    return handlers
+    if args.watch is not False:
+        return "-w"
+    if args.geoclue:
+        return "-g"
+    if args.force:
+        return "-f"
+    if args.check_now and extra and not extra[0].startswith("-"):
+        return "-c SCHEMA_PATH"
+    return None
 
 
-def _not_installed(name, extra):
-    def handler(args):
-        sys.exit(f"nocturne-shift {name} requires: pip install '{extra}'")
-
-    return handler
-
-
-def main():
-    logging.basicConfig(
-        level=logging.INFO,
-        format="nocturne-shift: %(levelname)s: %(message)s",
-    )
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Get the times for the sunrise/sunset",
         prog="nocturne-shift",
     )
 
-    sub_parsers = parser.add_subparsers(dest="command")
-    commands = load_commands(sub_parsers)
-
     parser.add_argument(
         "--lat",
         dest="latitude",
         type=float,
-        nargs="?",
         help="sets the latitude coordinate",
     )
 
@@ -85,17 +55,20 @@ def main():
         "--lng",
         dest="longitude",
         type=float,
-        nargs="?",
         help="sets the longitude coordinate",
     )
 
     parser.add_argument(
         "-c",
         "--check-now",
-        metavar="SCHEMA_PATH",
-        nargs="?",
-        default=False,
-        help="compares current time with sunrise/sunset time",
+        action="store_true",
+        help="print `day` or `night` instead of times",
+    )
+
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print the result as JSON",
     )
 
     parser.add_argument(
@@ -117,34 +90,32 @@ def main():
     parser.add_argument("-g", "--geoclue", action="store_true", help=hidden)
     parser.add_argument("-w", "--watch", nargs="?", default=False, help=hidden)
     parser.add_argument("-f", "--force", action="store_true", help=hidden)
+
     return parser
 
+
+def main(argv: list[str] | None = None) -> int | None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="nocturne-shift: %(levelname)s: %(message)s",
+    )
+
+    parser = build_parser()
+
     argcomplete.autocomplete(parser)
-    args = parser.parse_args()
+    args, extra = parser.parse_known_args(argv)
+
     if args.verbose > 1:
         logging.getLogger("nocturne_shift").setLevel(logging.DEBUG)
 
-    #     # ------------ Plugin Commands
-    #     if args.command in commands:
-    #         return commands[args.command](args)
-
-    #     # ------------ Static coordinates
-    #     elif (
-    #         args.watch is not False
-    #         or args.use_geoclue
-    #         or isinstance(args.check_now, str)
-    #     ):
-    #         # Deprecated arguments.
-    #         parser.error(
-    #             "-w, -g and -c PATH moved to gnome-night-shift; "
-    #             "use --lat/--lng here, or `gnome-night-shift setup`"
-    #         )
+    # Checks for the removed flags first, then whatever else was given.
     flag = _moved_flag(args, extra)
     if flag:
         parser.error(MOVED.format(flag=flag))
-        if extra:
-            parser.error(f"unreconized arguments: {''.join(extra)}")
+    if extra:
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
 
+    # Guard against missing arguments
     if args.latitude is None and args.longitude is None:
         parser.print_help()
         return None
@@ -153,11 +124,11 @@ def main():
         parser.error("--lat and --lng go together")
 
     result = fetch_times(args.latitude, args.longitude, args.verbose)
-    if results is None:
+    if result is None:
         return 1  # fetch_times has logged why
 
     if args.check_now:
-        value = day_or_night((result.runrise, result.sunset), args.verbose)
+        value = day_or_night((result.sunrise, result.sunset), args.verbose)
         if value is None:
             return 1
         output = {"day_or_night": value} if args.json else value
@@ -167,6 +138,7 @@ def main():
             "sunset": result.sunset,
             "tzid": result.tzid,
         }
-        output = tiems if args.json else "".join(times.values())
-        print(json.dumps(output) if args.json else output)
-        return None
+        output = times if args.json else " ".join(times.values())
+
+    print(json.dumps(output) if args.json else output)
+    return None

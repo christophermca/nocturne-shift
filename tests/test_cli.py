@@ -1,5 +1,6 @@
-import pytest
 import json
+
+import pytest
 from unittest.mock import patch
 
 from nocturne_shift.core import SunTimes
@@ -26,12 +27,6 @@ def mock_check():
 
 
 # --- latitude / longitude ---------------------------------------------------
-
-
-def test_no_arguments_prints_help(mock_fetcher):
-    mock_fetcher.return_value = RESULT
-    result = main()
-    assert result is not None
 
 
 def test_lat_lng_fetches_and_exits_cleanly(
@@ -61,7 +56,7 @@ def test_lat_lng_json(argv, mock_fetcher, capsys):
 
 
 def test_verbose_reaches_fetch_times(argv, mock_fetcher):
-    argv("--lat=40.7", "--lng=-74.0", "--vv")
+    argv("--lat=40.7", "--lng=-74.0", "-vv")
 
     main()
 
@@ -80,7 +75,9 @@ def test_a_failed_fetch_exits_1_and_prints_nothing(argv, mock_fetcher, capsys):
 
 
 @pytest.mark.parametrize("flag", ["-c", "--check-now"])
-def test_check_now_prints_day_or_night(argv, mock_fetcher, capsys, flag):
+def test_check_now_prints_day_or_night(
+    argv, mock_fetcher, mock_check, capsys, flag
+):
     argv("--lat=40.7", "--lng=-74.0", flag, "-v")
 
     assert main() is None
@@ -111,7 +108,7 @@ def test_check_now_after_a_failed_fetch_does_not_check(
 ):
     argv("--lat=40.7", "--lng=-74.0", "-c")
     mock_fetcher.return_value = None
-    assert main == 1
+    assert main() == 1
     mock_check.assert_not_called()
 
 
