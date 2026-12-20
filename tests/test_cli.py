@@ -4,7 +4,7 @@ import pytest
 from unittest.mock import patch
 
 from nocturne_shift.core import SunTimes
-from nocturne_shift.cli import main
+from nocturne_shift.cli import main, MOVED
 
 TIMES = ("2026-09-25T06:52:00-04:00", "2026-09-25T18:51:00-04:00")
 RESULT = SunTimes(*TIMES, "America/New_York")
@@ -169,8 +169,8 @@ def test_removed_flags_say_where_they_went(
 
     assert exc.value.code == 2  # systemd marks the old unit as failed
     err = capsys.readouterr().err
-    assert f"{flag} moved to gnome-night-shift" in err
-    assert "gnome-night-shift setup" in err
+    assert f"{flag} was removed in nocturne-shift 3.0.0" in err
+    assert "gnome-night-shift" in err
     mock_fetcher.assert_not_called()
 
 

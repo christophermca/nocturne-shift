@@ -3,7 +3,6 @@ TESTPYPI     := https://test.pypi.org/simple/
 WHEELS       := build/testpypi-wheels
 # Pin a version with: make install NOCTURNE_SHIFT=nocturne-shift==0.5.3
 NOCTURNE_SHIFT ?= nocturne-shift
-SCHEMA_DIR   := src/nocturne_shift/schemas
 VENV         := venv
 PYTHON       ?= python3
 PY           := $(VENV)/bin/python
@@ -15,8 +14,7 @@ $(PY):
 	$(PYTHON) -m venv $(VENV)
 	$(PY) -m pip install -U pip
 
-# .PHONY: dev test test-nocov build rebuild publish-testpypi install install-dev upgrade-dev compile-schema edit-schema
-.PHONY: dev test test-nocov build rebuild publish-testpypi testpypi-wheels install install-dev upgrade-dev compile-schema edit-schema
+.PHONY: dev test test-nocov build rebuild publish-testpypi testpypi-wheels install install-dev upgrade-dev
 
 dev: $(PY)
 	$(PY) -m pip install -e ".[test, dev]"
@@ -55,9 +53,3 @@ install-dev: dev
 
 upgrade-dev: $(PY)
 	$(PY) -m pip install --upgrade .
-
-compile-schema:
-	glib-compile-schemas $(SCHEMA_DIR)
-
-edit-schema:
-	GSETTINGS_SCHEMA_DIR="$(SCHEMA_DIR)" dconf-editor

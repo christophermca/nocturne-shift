@@ -16,8 +16,8 @@ except importlib.metadata.PackageNotFoundError:
     __version__ = "unknown"
 
 MOVED = (
-    "{flag} moved to gnome-night-shift: pass --lat and --lng here, "
-    "or run `gnome-night-shift setup` to update your timers"
+    "{flag} was removed in nocturne-shift 3.0.0: pass --lat and --lng here, "
+    "or use gnome-night-shift for GNOME's timers and settings"
 )
 
 
