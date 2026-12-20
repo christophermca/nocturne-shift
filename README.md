@@ -26,18 +26,20 @@ pipx install nocturne-shift
 
 ### With GNOME
 
-### With GNOME
-
 Install [`gnome-night-shift`](https://github.com/christophermca/gnome-night-shift)
 instead. It includes `nocturne-shift` and adds systemd timers that update the
 times and switch day/night automatically:
 
 ```bash
+
+pipx install gnome-night-shift
+
+#For older version of gnome-night-shift v1.x
 pipx install --system-site-packages gnome-night-shift
 ```
 
 Install the [Night Shift GNOME extension](https://github.com/christophermca/gnome-shell-extension-night-shift)
-separately; nocturne-shift saves its data in the extension's settings.
+separately.
 
 ## Usage
 
