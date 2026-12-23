@@ -1,6 +1,9 @@
 import sys
 import logging
 import importlib
+import logging
+
+log = logging.getLogger(__name__)
 
 LEGACY_HANDLERS = "nocturne_shift.legacy"
 
@@ -8,9 +11,9 @@ LEGACY_HANDLERS = "nocturne_shift.legacy"
 def _hand_off(argv: list[str]) -> int | None:
     for handlers in importlib.metadata.entry_points(group=LEGACY_HANDLERS):
         try:
-            return handler.load()(argv) or 0
+            return handlers.load()(argv) or 0
         except Exception:
-            log.exception("%s failed", handler.value)
+            log.exception("%s failed", handlers.value)
             return 1
     return None
 
