@@ -5,6 +5,7 @@ import logging
 import argparse
 import argcomplete
 import importlib.metadata
+from .hooks import _is_legacy_run, _hand_off
 
 from .core import fetch_times, day_or_night
 
@@ -107,6 +108,13 @@ def main(argv: list[str] | None = None) -> int | None:
 
     if args.verbose > 1:
         logging.getLogger("nocturne_shift").setLevel(logging.DEBUG)
+
+    if _is_legacy_run(args, extra):
+        import sys
+
+        code = _hand_off(sys.argv[1:] if argv is None else list(argv))
+        if code is not None:
+            return code
 
     # Checks for the removed flags first, then whatever else was given.
     flag = _moved_flag(args, extra)
