@@ -85,7 +85,7 @@ def day_or_night(
     times: tuple[str, str], verbose: int = 0, now: datetime | None = None
 ) -> str | None:
     # was is_day_or_night(
-    """Work out "day" or "night" and save it.
+    """Work out "day" or "night" right now.
 
     `times` is a (sunrise, sunset) pair of ISO formatted (8601) date-time strings.
     """
@@ -101,7 +101,8 @@ def day_or_night(
     except ValueError:
         # the schema default ("sunrise", "sunset"), or "HH:MM" saved before this change
         log.warning(
-            "no usable sunrise/sunset saved (%s): run nocturne-shift -w", times
+            "no usable sunrise/sunset saved (%s): run gnome-night-shift fetch",
+            times,
         )
         return None
 
