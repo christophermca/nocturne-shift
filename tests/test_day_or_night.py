@@ -127,3 +127,9 @@ def test_day_that_spans_midnight_in_local_time(now, expected):
         with freeze_time(f"{DATE}T{now}:00+00:00"):
             assert day_or_night(times) == expected
     time.tzset()
+
+
+@pytest.mark.parametrize("times", [("sunrise", "sunset"), ("06:00", "18:00")])
+def test_unusable_times_are_none_with_a_warning(times, caplog):
+    assert day_or_night(times) is None
+    assert "no usable sunrise/sunset" in caplog.text
