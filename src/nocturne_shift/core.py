@@ -99,9 +99,9 @@ def day_or_night(
             datetime.fromisoformat(t).astimezone().time() for t in times
         )
     except ValueError:
-        # the schema default ("sunrise", "sunset"), or "HH:MM" saved before this change
+        # the placeholder ("sunrise", "sunset"), or old "HH:MM" times
         log.warning(
-            "no usable sunrise/sunset saved (%s): run gnome-night-shift fetch",
+            "no usable sunrise/sunset times: (%s)",
             times,
         )
         return None
